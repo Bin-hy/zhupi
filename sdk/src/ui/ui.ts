@@ -425,6 +425,7 @@ export class AnnotationUI {
         const prefix = name ? `@${name} ` : ''
         if (!input.value.startsWith(prefix)) input.value = prefix + input.value
         this.resizeReply(input)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
         input.focus()
         input.setSelectionRange(input.value.length, input.value.length)
         break

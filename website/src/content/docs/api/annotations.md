@@ -170,6 +170,8 @@ Content-Type: application/json
 | `selector.src` / `selector.alt` | 各 ≤ 1000 字符 |
 | `section` | 0–200 字 |
 
+批注正文与评论使用轻量 Markdown：支持标题、段落、有序/无序/任务列表、引用、分隔线、管道表格、围栏代码、行内代码、粗体、斜体、删除线与 http(s) 链接。原始 HTML 不会生效；图片与附件不支持，图片语法会降级为文本，不会发起外链请求。
+
 成功返回 `201` 与完整批注。`pre` 审核模式下 `moderation` 为 `pending`，普通读者暂不可见。
 
 ## 更新批注

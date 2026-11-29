@@ -1065,3 +1065,183 @@ textarea:focus-visible,
   outline-offset: 2px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--annot-accent) 55%, transparent);
 }
+
+/* Markdown 编辑器与富文本 */
+.md-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 4px;
+  border: 1px solid var(--annot-border);
+  border-radius: 8px;
+  background: var(--annot-bg);
+}
+
+.md-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--annot-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.md-btn:hover {
+  background: var(--annot-soft);
+  color: var(--annot-fg);
+}
+
+.md-btn:focus-visible {
+  outline: 2px solid var(--annot-accent);
+  outline-offset: 1px;
+}
+
+.md-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.md-toggle {
+  margin-left: auto;
+  color: var(--annot-accent);
+}
+
+.md-preview {
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 1px dashed var(--annot-border);
+  border-radius: 8px;
+  background: var(--annot-soft);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.md-preview.md-empty {
+  color: var(--annot-muted);
+  font-size: 13px;
+}
+
+.reply-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.reply-editor textarea {
+  width: 100%;
+}
+
+.reply-editor .md-toolbar {
+  max-height: 0;
+  margin: 0;
+  padding: 0;
+  border-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.15s ease, opacity 0.15s ease;
+}
+
+.reply-editor:focus-within .md-toolbar {
+  max-height: 44px;
+  margin-bottom: 6px;
+  padding: 4px;
+  border-width: 1px;
+  opacity: 1;
+}
+
+.md-body {
+  overflow-wrap: anywhere;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+  margin: 0.7em 0 0.35em;
+  line-height: 1.3;
+}
+
+.md-body h1 { font-size: 1.35em; }
+.md-body h2 { font-size: 1.2em; }
+.md-body h3 { font-size: 1.1em; }
+
+.md-body .md-p {
+  margin: 0 0 0.6em;
+}
+
+.md-body .md-p:last-child {
+  margin-bottom: 0;
+}
+
+.md-body .md-list {
+  margin: 0.3em 0 0.6em;
+  padding-left: 1.4em;
+}
+
+.md-body .md-task {
+  list-style: none;
+  margin-left: -1.1em;
+}
+
+.md-body .md-check {
+  display: inline-block;
+  width: 1.1em;
+  color: var(--annot-accent);
+}
+
+.md-body .md-quote {
+  margin: 0.4em 0 0.6em;
+  padding: 2px 10px;
+  border-left: 3px solid var(--annot-accent);
+  color: var(--annot-muted);
+}
+
+.md-body .md-hr {
+  margin: 0.8em 0;
+  border: 0;
+  border-top: 1px solid var(--annot-border);
+}
+
+.md-body .md-table {
+  display: block;
+  max-width: 100%;
+  margin: 0.4em 0 0.7em;
+  border-collapse: collapse;
+  overflow-x: auto;
+}
+
+.md-body .md-table th,
+.md-body .md-table td {
+  padding: 4px 8px;
+  border: 1px solid var(--annot-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-body .md-table th {
+  background: var(--annot-soft);
+  font-weight: 600;
+}
+
+.md-body .align-center { text-align: center; }
+.md-body .align-right { text-align: right; }
+
+.md-body pre.annot-code {
+  margin: 0.5em 0;
+  overflow-x: auto;
+}
+
+.md-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

@@ -86,4 +86,18 @@ describe('Composer capabilities', () => {
     composer.setTags([])
     expect(root.querySelector<HTMLElement>('.tag-row')!.hidden).toBe(true)
   })
+
+  it('provides a markdown toolbar and preview in the composer', () => {
+    const { root, composer } = setup()
+    const textarea = root.querySelector('textarea')!
+    textarea.value = 'hi'
+    textarea.setSelectionRange(0, 2)
+    root.querySelector<HTMLButtonElement>('[data-md-action="bold"]')!.click()
+    expect(composer.value()).toBe('**hi**')
+
+    root.querySelector<HTMLButtonElement>('[data-md-toggle]')!.click()
+    const preview = root.querySelector<HTMLElement>('.md-preview')!
+    expect(preview.innerHTML).toContain('<strong>hi</strong>')
+    expect(textarea.value).toBe('**hi**')
+  })
 })

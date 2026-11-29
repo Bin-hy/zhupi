@@ -2,6 +2,15 @@
 
 感谢以下为朱批（zhupi）做出贡献的人。
 
+<!-- contributors:start -->
+<p align="center">
+<a href="https://github.com/Bin-hy" title="Bin-hy"><img src="https://github.com/Bin-hy.png?size=96" width="48" height="48" alt="Bin-hy"></a>
+<a href="https://github.com/qin-net" title="qin-net"><img src="https://github.com/qin-net.png?size=96" width="48" height="48" alt="qin-net"></a>
+</p>
+<!-- contributors:end -->
+
+头像墙由 `scripts/update-contributors.mjs` 根据 GitHub contributors API 自动更新；下方角色表手动维护。
+
 ## 维护者
 
 | 姓名 | GitHub | 主要贡献 |

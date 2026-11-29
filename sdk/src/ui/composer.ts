@@ -1,5 +1,6 @@
 import type { AnnotationKind } from '../events'
 import type { Messages } from '../i18n'
+import { MarkdownEditor } from './markdown-editor'
 
 const KINDS: AnnotationKind[] = ['note', 'question', 'suggestion', 'correction', 'praise']
 
@@ -15,6 +16,7 @@ export class Composer {
   private readonly hintEl: HTMLElement
   private readonly kindRow: HTMLElement
   private readonly tagRow: HTMLElement
+  private readonly editor: MarkdownEditor
   private readonly kindButtons: HTMLButtonElement[] = []
   private readonly kindButtonsByKind = new Map<AnnotationKind, HTMLButtonElement>()
   private availableKinds: AnnotationKind[] = [...KINDS]
@@ -59,6 +61,7 @@ export class Composer {
     this.hintEl = this.el.querySelector('.composer-hint')!
     this.kindRow = this.el.querySelector('.kind-row')!
     this.tagRow = this.el.querySelector('.tag-row')!
+    this.editor = new MarkdownEditor(this.textarea, this.el)
 
     for (const kind of KINDS) {
       const btn = document.createElement('button')
@@ -119,6 +122,7 @@ export class Composer {
     for (const btn of this.tagButtons) {
       btn.setAttribute('aria-label', `${msg.tagLabel}: ${btn.dataset.tag || ''}`)
     }
+    this.editor.setMessages(msg)
   }
 
   setDraftKey(key: string): void {
@@ -129,6 +133,7 @@ export class Composer {
     this.setMessages(msg)
     this.quoteEl.textContent = quote
     this.textarea.value = this.loadDraft()
+    this.editor.showEdit()
     this.selectedTags.clear()
     this.syncTagButtons()
     this.setKind(this.availableKinds[0] ?? 'note')
@@ -245,6 +250,7 @@ export class Composer {
       btn.disabled = pending || !this.availableKinds.includes(kind)
     }
     this.syncTagButtons()
+    this.editor.setDisabled(pending)
     this.publishBtn.textContent = pending
       ? this.msg?.publishing ?? '…'
       : this.msg?.publish ?? '✓'

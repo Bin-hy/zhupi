@@ -7,6 +7,7 @@ import { absoluteTime, relativeTime } from '../utils/format'
 import { escapeAttr, escapeHtml } from '../utils/html'
 import { renderRichText } from '../utils/rich'
 import { avatar, renderAccount } from './account'
+import { MarkdownEditor } from './markdown-editor'
 
 const FILTERS: Filter[] = ['all', 'mine', 'resolved', 'pending']
 const KINDS: AnnotationKind[] = ['note', 'question', 'suggestion', 'correction', 'praise']
@@ -56,6 +57,7 @@ export class Drawer {
   private readonly prevBtn: HTMLButtonElement
   private readonly nextBtn: HTMLButtonElement
   private state: SDKState | null = null
+  private editors: MarkdownEditor[] = []
 
   constructor(root: ShadowRoot) {
     this.el = document.createElement('aside')
@@ -117,6 +119,7 @@ export class Drawer {
     this.navEl.hidden = state.accountOpen
 
     if (state.accountOpen) {
+      this.destroyEditors()
       this.body.innerHTML = renderAccount(state, msg, devLogin)
       return
     }
@@ -178,7 +181,24 @@ export class Drawer {
     this.nextBtn.setAttribute('aria-label', msg.nextAnnotation)
     this.navPos.textContent = list.length ? `${index >= 0 ? index + 1 : 0}/${list.length}` : ''
 
+    this.destroyEditors()
     this.body.innerHTML = this.renderList(state, msg, list)
+    this.mountReplyEditors(msg)
+  }
+
+  private destroyEditors(): void {
+    for (const editor of this.editors) editor.destroy()
+    this.editors = []
+  }
+
+  private mountReplyEditors(msg: Messages): void {
+    for (const input of this.body.querySelectorAll<HTMLTextAreaElement>('textarea[data-reply]')) {
+      const container = input.closest('.reply-editor') as HTMLElement | null
+      if (!container) continue
+      const editor = new MarkdownEditor(input, container, { compact: true })
+      editor.setMessages(msg)
+      this.editors.push(editor)
+    }
   }
 
   setVisible(visible: boolean): void {
@@ -207,6 +227,7 @@ export class Drawer {
   }
 
   destroy(): void {
+    this.destroyEditors()
     this.el.remove()
   }
 
@@ -296,7 +317,7 @@ export class Drawer {
               ${canDelete ? `<button class="btn link" data-action="delete-comment" data-id="${c.id}" type="button">${msg.delete}</button>` : ''}
             </div>
           </div>
-          <div class="comment-body">${renderRichText(c.content)}</div>
+          <div class="comment-body md-body">${renderRichText(c.content)}</div>
         </div>`
       })
       .join('')
@@ -322,7 +343,9 @@ export class Drawer {
       ${
         user
           ? `<div class="reply">
-              <textarea data-reply="${a.id}" rows="1" maxlength="4000" placeholder="${escapeAttr(msg.replyPlaceholder)}" aria-label="${escapeAttr(msg.reply)}"></textarea>
+              <div class="reply-editor">
+                <textarea data-reply="${a.id}" rows="1" maxlength="4000" placeholder="${escapeAttr(msg.replyPlaceholder)}" aria-label="${escapeAttr(msg.reply)}"></textarea>
+              </div>
               <button class="btn primary" data-action="reply" data-id="${a.id}" type="button">${msg.reply}</button>
             </div>`
           : ''

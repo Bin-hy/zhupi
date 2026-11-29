@@ -168,4 +168,28 @@ describe('Drawer tags and capabilities', () => {
 
     drawer.destroy()
   })
+
+  it('mounts a compact markdown editor for replies', () => {
+    const root = document.createElement('div').attachShadow({ mode: 'open' })
+    const drawer = new Drawer(root)
+    const msg = messages('zh-CN')
+    const state = mergeState(initialState(), {
+      user: { id: 1, displayName: 'alice', avatarUrl: '', isSuperadmin: false },
+      annotations: [annotation(1, textAnchor, '引用原文')],
+      total: 1,
+      counts: { all: 1, mine: 0, resolved: 0, pending: 0 },
+    })
+
+    drawer.render(state, msg, false)
+
+    const reply = root.querySelector<HTMLElement>('.reply-editor')!
+    expect(reply.querySelector('.md-toolbar')).not.toBeNull()
+    const textarea = reply.querySelector('textarea')!
+    textarea.value = 'hi'
+    textarea.setSelectionRange(0, 2)
+    reply.querySelector<HTMLButtonElement>('[data-md-action="bold"]')!.click()
+    expect(textarea.value).toBe('**hi**')
+
+    drawer.destroy()
+  })
 })

@@ -47,6 +47,7 @@
     "e2e:vitepress": "node e2e/vitepress.mjs",
     "e2e:account": "node e2e/account-mobile.mjs",
     "e2e:relocate": "node e2e/relocate.mjs",
+    "e2e:code-element": "node e2e/code-element.mjs",
     "e2e:comments": "node e2e/comment-panel.mjs"
   },
   "devDependencies": {

@@ -253,6 +253,19 @@ export function elementFromTarget(target: EventTarget | Node | null, scope: HTML
   return block
 }
 
+/** 按 DOM 顺序列出可与鼠标路径一致批注的元素，figure 内的 img 归并到 figure。 */
+export function annotatableElements(scope: HTMLElement): HTMLElement[] {
+  const seen = new Set<HTMLElement>()
+  const out: HTMLElement[] = []
+  scope.querySelectorAll<HTMLElement>(ELEMENT_SELECTOR).forEach((candidate) => {
+    const target = elementFromTarget(candidate, scope)
+    if (!target || seen.has(target)) return
+    seen.add(target)
+    out.push(target)
+  })
+  return out
+}
+
 export function describeElement(
   el: HTMLElement,
   scope: HTMLElement,

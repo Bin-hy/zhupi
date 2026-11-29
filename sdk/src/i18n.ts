@@ -3,6 +3,10 @@ export type Locale = 'zh-CN' | 'en'
 const zh = {
   annotate: '批注',
   annotateElement: '批注此元素',
+  elementNavLabel: '元素批注',
+  elementNavHint: '方向键切换，Enter 批注，Esc 退出',
+  elementNavEmpty: '本页没有可批注元素',
+  elementNavDisabled: '站点未启用元素批注',
   elementPin: '元素批注',
   elementBadge: '元素',
   copyCode: '复制代码',
@@ -119,6 +123,10 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   annotate: 'Annotate',
   annotateElement: 'Annotate element',
+  elementNavLabel: 'Element annotation',
+  elementNavHint: 'Arrow keys to move, Enter to annotate, Esc to exit',
+  elementNavEmpty: 'No annotatable elements on this page',
+  elementNavDisabled: 'Element annotations are disabled for this site',
   elementPin: 'Element annotation',
   elementBadge: 'Element',
   copyCode: 'Copy code',

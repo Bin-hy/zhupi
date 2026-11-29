@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  annotatableElements,
   classifySelection,
   describeElement,
   describeSelection,
@@ -231,8 +232,20 @@ describe('anchor', () => {
     expect(resolveElement(root, anchor.selector)).toBe(restored)
   })
 
-  it('ignores elements inside links and reports unresolvable element anchors', () => {
-    document.body.innerHTML =
+  it('enumerates annotatable elements once in document order', () => {
+    document.body.innerHTML = `
+      <main>
+        <a href="#"><img src="/linked.png" alt="入口"></a>
+        <figure><img src="/a.png" alt="架构"><figcaption>系统架构</figcaption></figure>
+        <table><caption>数据表</caption></table>
+        <pre>const a = 1</pre>
+      </main>`
+    const root = document.querySelector('main') as HTMLElement
+    const list = annotatableElements(root)
+    expect(list.map((el) => el.tagName.toLowerCase())).toEqual(['figure', 'table', 'pre'])
+  })
+
+  it('ignores elements inside links and reports unresolvable element anchors', () => {    document.body.innerHTML =
       '<main><a href="#"><img src="/a.png" alt="入口"></a><img src="/b.png" alt="配图"></main>'
     const root = document.querySelector('main') as HTMLElement
     const [linked, plain] = Array.from(root.querySelectorAll('img'))

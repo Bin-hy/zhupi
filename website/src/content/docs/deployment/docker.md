@@ -47,14 +47,14 @@ Compose 做了这些事：
 | tag | 说明 | 架构 |
 | --- | --- | --- |
 | `latest` | 最新 release | `linux/amd64` + `linux/arm64` |
-| `0.2` / `0.2.0` | 具体版本 | `amd64` + `arm64` |
+| `0.3` / `0.3.0` | 具体版本 | `amd64` + `arm64` |
 | `edge` | `main` 最新构建 | 仅 `amd64` |
 
 GHCR 包已设为公开，可匿名拉取。切换版本：
 
 ```bash
-ZHUPI_TAG=0.2.0 docker compose pull
-ZHUPI_TAG=0.2.0 docker compose up -d
+ZHUPI_TAG=0.3.0 docker compose pull
+ZHUPI_TAG=0.3.0 docker compose up -d
 ```
 
 ## 创建站点

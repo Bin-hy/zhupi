@@ -23,16 +23,21 @@ Origin: https://blog.example.com
   "providers": [
     { "id": 0, "type": "github", "name": "GitHub" },
     { "id": 3, "type": "oidc", "name": "公司 SSO", "issuer": "https://sso.example.com" }
-  ]
+  ],
+  "capabilities": {
+    "anchorTypes": ["text", "element"],
+    "kinds": ["note", "question", "suggestion", "correction", "praise"],
+    "attachments": false
+  }
 }
 ```
 
-SDK 用它渲染登录方式、主题与语言。
+SDK 用它渲染登录方式、主题与语言；`capabilities.anchorTypes` 包含 `element` 时才启用图片、表格等元素批注。
 
 ## 列出批注
 
 ```http
-GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&q=缓存&cursor=0&limit=100
+GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&kind=question&q=缓存&cursor=0&limit=100
 ```
 
 | 参数 | 默认 | 说明 |
@@ -40,6 +45,7 @@ GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&q=缓存&cursor=0
 | `page` | 必填 | 页面键，1–512 字符 |
 | `filter` | `all` | `all` / `mine` / `resolved` / `pending` |
 | `sort` | `position` | `position`（文档顺序）/ `newest` |
+| `kind` | `all` | 按批注类型过滤；`all` 或省略表示不过滤 |
 | `q` | 空 | 关键词，最多 100 字 |
 | `cursor` | `0` | 上一页的 `nextCursor` |
 | `limit` | `100` | 有效范围 1–200；超过 200 时按 100 处理 |
@@ -67,6 +73,7 @@ GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&q=缓存&cursor=0
       },
       "quoteExact": "被选中的原文",
       "section": "二级标题",
+      "kind": "note",
       "status": "open",
       "moderation": "approved",
       "visibility": "visible",
@@ -98,6 +105,7 @@ Content-Type: application/json
   "pageTitle": "一篇可以被批注的文章",
   "content": "这里的设计值得展开讲讲。",
   "anchor": {
+    "type": "text",
     "quote": {
       "type": "TextQuoteSelector",
       "exact": "被选中的原文",
@@ -106,9 +114,37 @@ Content-Type: application/json
     },
     "position": { "start": 120, "end": 126 },
     "section": "二级标题"
-  }
+  },
+  "kind": "note"
 }
 ```
+
+代码块批注在 `anchor` 中额外携带 `code`（`blockIndex` / `language` / `lineStart` / `lineEnd` / `blockHash`），`quote` 只在目标代码块内匹配。
+
+图片、图注、表格、代码块与 Mermaid/KaTeX 块也可以整体批注：
+
+```json
+{
+  "pageKey": "/posts/1",
+  "pageTitle": "一篇可以被批注的文章",
+  "content": "这张图的分层可以再简化。",
+  "anchor": {
+    "type": "element",
+    "selector": {
+      "css": "main > figure:nth-of-type(2)",
+      "tag": "figure",
+      "fingerprint": "8d3f27a1",
+      "src": "/img/arch.png",
+      "alt": "系统架构",
+      "label": "系统架构"
+    },
+    "section": "整体架构"
+  },
+  "kind": "suggestion"
+}
+```
+
+元素锚点不带 `quote`，`quoteExact` 返回可读的 `selector.label`。服务端按 `css` / `fingerprint` / `src` / `alt` / `label` 多信号恢复元素，不依赖 DOM 中的绝对位置。
 
 校验：
 
@@ -116,8 +152,14 @@ Content-Type: application/json
 | --- | --- |
 | `pageKey` | 1–512 字符 |
 | `content` | 1–4000 字 |
-| `quote.exact` | 1–2000 字 |
+| `kind` | `note` / `question` / `suggestion` / `correction` / `praise`，缺省 `note` |
+| `anchor.type` | `text`（或省略）/ `element` |
+| `quote.exact` | 文本锚点 1–2000 字 |
 | `quote.prefix` / `suffix` | 各 0–500 字 |
+| `selector.label` | 元素锚点 1–200 字 |
+| `selector.css` / `selector.fingerprint` | 至少提供一个；CSS ≤ 1000 字符，指纹为十六进制 |
+| `selector.tag` | 1–32 字符，小写字母、数字或连字符 |
+| `selector.src` / `selector.alt` | 各 ≤ 1000 字符 |
 | `section` | 0–200 字 |
 
 成功返回 `201` 与完整批注。`pre` 审核模式下 `moderation` 为 `pending`，普通读者暂不可见。
@@ -137,6 +179,23 @@ Authorization: Bearer <token>
 
 ```json
 { "anchor": { "quote": { "exact": "新的原文", "prefix": "", "suffix": "" } } }
+```
+
+元素批注重定位时改传元素锚点：
+
+```json
+{
+  "anchor": {
+    "type": "element",
+    "selector": { "css": "main > figure:nth-of-type(3)", "tag": "figure", "fingerprint": "1a2b3c4d", "label": "新的架构图" }
+  }
+}
+```
+
+也可以修改批注类型：
+
+```json
+{ "kind": "suggestion" }
 ```
 
 只有作者本人、站点管理员或超管可以更新。成功返回更新后的批注。

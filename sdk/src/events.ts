@@ -18,11 +18,50 @@ export type QuoteSelector = {
   suffix: string
 }
 
-export type Anchor = {
+export type AnchorType = 'text' | 'element'
+
+export type CodeContext = {
+  blockIndex: number
+  language?: string
+  lineStart?: number
+  lineEnd?: number
+  blockHash?: string
+}
+
+export type ElementSelector = {
+  css: string
+  tag: string
+  fingerprint: string
+  src?: string
+  alt?: string
+  label: string
+}
+
+export type TextAnchor = {
+  type?: 'text'
   quote: QuoteSelector
   position?: { start: number; end: number }
   section?: string
+  code?: CodeContext
 }
+
+export type ElementAnchor = {
+  type: 'element'
+  selector: ElementSelector
+  section?: string
+}
+
+export type Anchor = TextAnchor | ElementAnchor
+
+export function isElementAnchor(anchor: Anchor | undefined | null): anchor is ElementAnchor {
+  return !!anchor && anchor.type === 'element' && !!anchor.selector
+}
+
+export function isTextAnchor(anchor: Anchor | undefined | null): anchor is TextAnchor {
+  return !!anchor && !isElementAnchor(anchor) && !!anchor.quote
+}
+
+export type AnnotationKind = 'note' | 'question' | 'suggestion' | 'correction' | 'praise'
 
 export type AnnotationComment = {
   id: number
@@ -41,6 +80,7 @@ export type Annotation = {
   anchor: Anchor
   quoteExact: string
   section: string
+  kind?: AnnotationKind
   status: 'open' | 'resolved'
   moderation: string
   visibility: string
@@ -57,6 +97,12 @@ export type AuthProvider = {
   issuer?: string
 }
 
+export type Capabilities = {
+  anchorTypes?: AnchorType[]
+  kinds?: AnnotationKind[]
+  attachments?: boolean
+}
+
 export type SiteConfig = {
   siteKey: string
   displayName: string
@@ -64,6 +110,7 @@ export type SiteConfig = {
   locale: string
   moderationMode: 'post' | 'pre'
   providers: AuthProvider[]
+  capabilities?: Capabilities
 }
 
 export type Identity = {

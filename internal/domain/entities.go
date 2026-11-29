@@ -72,10 +72,44 @@ type TextPosition struct {
 	End   int `json:"end"`
 }
 
+// CodeContext 描述代码块内的位置，用于把引用匹配收敛到单个 pre。
+type CodeContext struct {
+	BlockIndex int    `json:"blockIndex"`
+	Language   string `json:"language,omitempty"`
+	LineStart  int    `json:"lineStart,omitempty"`
+	LineEnd    int    `json:"lineEnd,omitempty"`
+	BlockHash  string `json:"blockHash,omitempty"`
+}
+
+// ElementSelector 用多个信号描述一个非文本元素，便于页面变化后恢复。
+type ElementSelector struct {
+	CSS         string `json:"css,omitempty"`
+	Tag         string `json:"tag,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Src         string `json:"src,omitempty"`
+	Alt         string `json:"alt,omitempty"`
+	Label       string `json:"label,omitempty"`
+}
+
 type Anchor struct {
-	Quote    QuoteSelector `json:"quote"`
-	Position *TextPosition `json:"position,omitempty"`
-	Section  string        `json:"section,omitempty"`
+	// Type 为 "text"（默认）或 "element"。
+	Type     string           `json:"type,omitempty"`
+	Quote    *QuoteSelector   `json:"quote,omitempty"`
+	Position *TextPosition    `json:"position,omitempty"`
+	Section  string           `json:"section,omitempty"`
+	Code     *CodeContext     `json:"code,omitempty"`
+	Selector *ElementSelector `json:"selector,omitempty"`
+}
+
+// DisplayText 返回用于 quote_exact、列表与搜索的人类可读文本。
+func (a Anchor) DisplayText() string {
+	if a.Type == "element" && a.Selector != nil {
+		return a.Selector.Label
+	}
+	if a.Quote != nil {
+		return a.Quote.Exact
+	}
+	return ""
 }
 
 type Annotation struct {
@@ -86,6 +120,7 @@ type Annotation struct {
 	Anchor     Anchor           `json:"anchor"`
 	QuoteExact string           `json:"quoteExact"`
 	Section    string           `json:"section"`
+	Kind       AnnotationKind   `json:"kind"`
 	Status     AnnotationStatus `json:"status"`
 	Moderation ModerationStatus `json:"moderation"`
 	Visibility Visibility       `json:"visibility"`

@@ -713,6 +713,202 @@ func TestUpdateAnnotationAnchor(t *testing.T) {
 	}
 }
 
+func TestAnnotationKindAndCodeAnchor(t *testing.T) {
+	e := newTestEnv(t)
+	site := e.site(t, "a", "http://a.test", domain.ModerationPost)
+	alice := e.login(t, "alice")
+
+	legacy := e.createAnnotation(t, alice, site, "http://a.test", "普通批注", "引用原文")
+	if legacy.Kind != domain.KindNote {
+		t.Fatalf("default kind = %q, want note", legacy.Kind)
+	}
+
+	anchor := map[string]any{
+		"type": "text",
+		"quote": map[string]any{
+			"type":   "TextQuoteSelector",
+			"exact":  "const a = 1",
+			"prefix": "",
+			"suffix": "\n",
+		},
+		"position": map[string]any{"start": 0, "end": 11},
+		"code": map[string]any{
+			"blockIndex": 0,
+			"language":   "ts",
+			"lineStart":  1,
+			"lineEnd":    1,
+			"blockHash":  "8f3c2a1d",
+		},
+	}
+	resp, body := e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"kind":    "suggestion",
+		"anchor":  anchor,
+		"content": "这三行可以简化",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create code annotation: %d %s", resp.StatusCode, body)
+	}
+	var created domain.Annotation
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode annotation: %v", err)
+	}
+	if created.Kind != domain.KindSuggestion {
+		t.Fatalf("kind = %q, want suggestion", created.Kind)
+	}
+	if created.Anchor.Type != "text" || created.Anchor.Code == nil || created.Anchor.Code.Language != "ts" {
+		t.Fatalf("unexpected anchor: %+v", created.Anchor)
+	}
+	if created.Anchor.Code.LineStart != 1 || created.Anchor.Code.LineEnd != 1 {
+		t.Fatalf("unexpected code lines: %+v", created.Anchor.Code)
+	}
+
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(created.ID), alice, site.Key, "http://a.test",
+		map[string]any{"kind": "question"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch kind: %d %s", resp.StatusCode, body)
+	}
+	var patched domain.Annotation
+	_ = json.Unmarshal(body, &patched)
+	if patched.Kind != domain.KindQuestion {
+		t.Fatalf("patched kind = %q, want question", patched.Kind)
+	}
+
+	resp, _ = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(created.ID), alice, site.Key, "http://a.test",
+		map[string]any{"kind": "bogus"})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid kind = %d, want 400", resp.StatusCode)
+	}
+
+	badAnchor := map[string]any{
+		"type":  "element",
+		"quote": map[string]any{"exact": "x"},
+	}
+	resp, _ = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"anchor":  badAnchor,
+		"content": "unsupported anchor",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unsupported anchor type = %d, want 400", resp.StatusCode)
+	}
+
+	resp, _ = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"kind":    "bogus",
+		"anchor":  map[string]any{"quote": map[string]any{"exact": "x"}},
+		"content": "unsupported kind",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid kind create = %d, want 400", resp.StatusCode)
+	}
+
+	badLines := map[string]any{
+		"type":  "text",
+		"quote": map[string]any{"exact": "const a = 1"},
+		"code":  map[string]any{"blockIndex": 0, "lineStart": 5, "lineEnd": 2},
+	}
+	resp, _ = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"anchor":  badLines,
+		"content": "bad line range",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid code lines = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestElementAnchorAndKindFilter(t *testing.T) {
+	e := newTestEnv(t)
+	site := e.site(t, "a", "http://a.test", domain.ModerationPost)
+	alice := e.login(t, "alice")
+
+	element := map[string]any{
+		"type": "element",
+		"selector": map[string]any{
+			"css":         "article > figure:nth-of-type(2)",
+			"tag":         "figure",
+			"fingerprint": "8f3c2a1d",
+			"src":         "https://a.test/diagram.png",
+			"alt":         "架构图",
+			"label":       "图 2 架构图",
+		},
+	}
+	resp, body := e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"kind":    "question",
+		"anchor":  element,
+		"content": "这张图里网关的位置是不是反了？",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create element annotation: %d %s", resp.StatusCode, body)
+	}
+	var created domain.Annotation
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode element annotation: %v", err)
+	}
+	if created.QuoteExact != "图 2 架构图" {
+		t.Fatalf("quoteExact = %q, want label", created.QuoteExact)
+	}
+	if created.Anchor.Type != "element" || created.Anchor.Selector == nil {
+		t.Fatalf("unexpected element anchor: %+v", created.Anchor)
+	}
+	if created.Anchor.Quote != nil {
+		t.Fatalf("element anchor should not carry quote: %+v", created.Anchor.Quote)
+	}
+	if created.Anchor.Selector.Tag != "figure" || created.Anchor.Selector.CSS == "" {
+		t.Fatalf("unexpected selector: %+v", created.Anchor.Selector)
+	}
+
+	resp, _ = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"anchor":  map[string]any{"type": "element", "selector": map[string]any{"tag": "figure", "css": "figure"}},
+		"content": "缺少 label",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("element without label = %d, want 400", resp.StatusCode)
+	}
+
+	resp, _ = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, "http://a.test", map[string]any{
+		"pageKey": "/doc",
+		"anchor":  map[string]any{"type": "element", "selector": map[string]any{"label": "图", "tag": "figure"}},
+		"content": "缺少定位信息",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("element without css/fingerprint = %d, want 400", resp.StatusCode)
+	}
+
+	e.createAnnotation(t, alice, site, "http://a.test", "普通批注", "引用原文")
+
+	resp, body = e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc&kind=question", "", site.Key, "http://a.test", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list by kind: %d %s", resp.StatusCode, body)
+	}
+	var filtered struct {
+		Annotations []domain.Annotation `json:"annotations"`
+		Counts      map[string]int      `json:"counts"`
+	}
+	if err := json.Unmarshal(body, &filtered); err != nil {
+		t.Fatalf("decode filtered list: %v", err)
+	}
+	if len(filtered.Annotations) != 1 || filtered.Annotations[0].Kind != domain.KindQuestion {
+		t.Fatalf("kind filter result: %+v", filtered.Annotations)
+	}
+	if filtered.Counts["all"] != 2 {
+		t.Fatalf("counts should stay global, got %+v", filtered.Counts)
+	}
+
+	resp, _ = e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc&kind=bogus", "", site.Key, "http://a.test", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid kind filter = %d, want 400", resp.StatusCode)
+	}
+
+	resp, body = e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc&kind=all", "", site.Key, "http://a.test", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("kind=all: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestSiteConfigExposesIssuer(t *testing.T) {
 	e := newTestEnv(t)
 	site := e.site(t, "a", "http://a.test", domain.ModerationPost)

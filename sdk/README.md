@@ -42,11 +42,14 @@ zhupi admin site create --name blog --origin https://your.site
 
 ## 评论面板
 
+- 代码块：可选中同一 `<pre>` 内的行区间批注，引用区展示语言与行号，并可一键复制代码片段；
+- 元素：点击图片、图注、表格、代码块、Mermaid/KaTeX 块可整体批注，编号图钉随滚动重排；
+- 类型：批注 / 疑问 / 建议 / 纠正 / 赞赏，不同类型使用不同颜色，抽屉支持按类型筛选；
 - 搜索：服务端按引用、正文、页面、作者与评论内容匹配，输入后自动刷新；
 - 排序：文档顺序 / 最新发布，偏好按站点保存在 `localStorage`；
 - 未读：抽屉关闭时悬浮按钮显示红点，打开后按页面记录已读时间；
 - 草稿：未发布的批注按页面自动保存，重新打开编辑器可恢复；
-- 回复：支持 `@作者`、`⌘/Ctrl + Enter` 发布，评论支持轻量 Markdown；
+- 回复：支持 `@作者`、`⌘/Ctrl + Enter` 发布，评论支持轻量 Markdown 与围栏代码块；
 - 快捷键：`/` 聚焦搜索，`j` / `k` 切换到下一条 / 上一条批注。
 
 ## 配置
@@ -64,6 +67,8 @@ zhupi admin site create --name blog --origin https://your.site
 | `cssVariables` | `Record<string, string>` | 覆盖 UI CSS 变量 |
 | `devLogin` | `boolean` | 仅本地开发使用 |
 | `on` | `Partial<Record<EventName, handler>>` | 初始化时注册事件 |
+
+元素批注、类型筛选等能力由服务端 `site-config` 返回的 `capabilities` 决定。服务端未返回 `anchorTypes: ["text", "element"]` 时，SDK 自动退回纯文字批注。
 
 ## 实例方法
 

@@ -60,6 +60,21 @@ const (
 
 func (s AnnotationStatus) Valid() bool { return s == AnnotationOpen || s == AnnotationResolved }
 
+// AnnotationKind 是批注的语义类型，用于展示与后续筛选。
+type AnnotationKind string
+
+const (
+	KindNote       AnnotationKind = "note"       // 批注（默认）
+	KindQuestion   AnnotationKind = "question"   // 疑问
+	KindSuggestion AnnotationKind = "suggestion" // 建议
+	KindCorrection AnnotationKind = "correction" // 纠正
+	KindPraise     AnnotationKind = "praise"     // 赞赏
+)
+
+func (k AnnotationKind) Valid() bool {
+	return k == KindNote || k == KindQuestion || k == KindSuggestion || k == KindCorrection || k == KindPraise
+}
+
 type ModerationStatus string
 
 const (

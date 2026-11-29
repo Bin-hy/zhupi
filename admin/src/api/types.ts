@@ -62,6 +62,8 @@ export type User = {
   createdAt: string
 }
 
+export type AnnotationKind = 'note' | 'question' | 'suggestion' | 'correction' | 'praise'
+
 export type Author = {
   id: number
   name: string
@@ -75,6 +77,7 @@ export type Annotation = {
   pageTitle: string
   quoteExact: string
   section?: string
+  kind?: AnnotationKind
   status: 'open' | 'resolved'
   moderation: 'pending' | 'approved' | 'rejected'
   visibility: string
@@ -102,6 +105,7 @@ export type AnnotationBrief = {
   quoteExact: string
   body?: string
   section?: string
+  kind?: AnnotationKind
   status: 'open' | 'resolved'
   moderation: 'pending' | 'approved' | 'rejected'
   visibility: string

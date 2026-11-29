@@ -41,4 +41,28 @@ describe('renderRichText', () => {
   it('does not format inside code spans', () => {
     expect(renderRichText('`**not bold**`')).toBe('<code>**not bold**</code>')
   })
+
+  it('renders fenced code blocks without inline formatting', () => {
+    const html = renderRichText('```ts\nconst a = "**x**"\n```')
+    expect(html).toBe(
+      '<pre class="annot-code"><code class="language-ts">const a = &quot;**x**&quot;\n</code></pre>',
+    )
+    expect(html).not.toContain('<strong>')
+  })
+
+  it('escapes html inside fenced code', () => {
+    expect(renderRichText('```\n<script>alert(1)</script>\n```')).toBe(
+      '<pre class="annot-code"><code>&lt;script&gt;alert(1)&lt;/script&gt;\n</code></pre>',
+    )
+  })
+
+  it('sanitizes fenced code language', () => {
+    expect(renderRichText('```ts"><img\nx\n```')).toContain('<code class="language-tsimg">')
+  })
+
+  it('keeps unclosed fences as text', () => {
+    const html = renderRichText('```ts\nconst a = 1')
+    expect(html).not.toContain('<pre')
+    expect(html).toContain('```ts')
+  })
 })

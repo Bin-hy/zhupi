@@ -15,10 +15,21 @@ export class Toolbar {
     root.appendChild(this.el)
   }
 
-  show(rect: { left: number; top: number; width: number; height: number }, loggedIn: boolean, msg: Messages): void {
+  show(
+    rect: { left: number; top: number; width: number; height: number },
+    loggedIn: boolean,
+    msg: Messages,
+    mode: 'text' | 'element' = 'text',
+  ): void {
     const annotate = this.el.querySelector<HTMLButtonElement>('[data-action="annotate"]')!
-    annotate.textContent = loggedIn ? msg.annotate : msg.loginToAnnotate
-    this.el.querySelector<HTMLButtonElement>('[data-action="copy-quote"]')!.textContent = msg.copyQuote
+    annotate.textContent = loggedIn
+      ? mode === 'element'
+        ? msg.annotateElement
+        : msg.annotate
+      : msg.loginToAnnotate
+    const copy = this.el.querySelector<HTMLButtonElement>('[data-action="copy-quote"]')!
+    copy.textContent = msg.copyQuote
+    copy.hidden = mode === 'element'
 
     const x = Math.min(Math.max(rect.left + rect.width / 2, 90), window.innerWidth - 90)
     const y = Math.max(8, rect.top - 10)

@@ -72,6 +72,7 @@ type AnnotationQuery struct {
 	Filter            domain.ListFilter
 	Sort              domain.AnnotationSort
 	Keyword           string
+	Kind              domain.AnnotationKind
 	IncludeUnapproved bool
 	Cursor            int64
 	Limit             int
@@ -88,6 +89,7 @@ type AnnotationRepo interface {
 	ListAnnotationsForModeration(ctx context.Context, siteID int64, status domain.ModerationStatus, keyword string, cursor int64, limit int) ([]domain.Annotation, int64, error)
 	CountAnnotationsForModeration(ctx context.Context, siteID int64) (map[domain.ModerationStatus]int, error)
 	UpdateAnnotationStatus(ctx context.Context, siteID, id int64, status domain.AnnotationStatus) error
+	UpdateAnnotationKind(ctx context.Context, siteID, id int64, kind domain.AnnotationKind) error
 	UpdateAnnotationAnchor(ctx context.Context, siteID, id int64, a domain.Anchor) error
 	SetAnnotationVisibility(ctx context.Context, siteID, id int64, v domain.Visibility) error
 	SetAnnotationModeration(ctx context.Context, siteID, id int64, m domain.ModerationStatus) error

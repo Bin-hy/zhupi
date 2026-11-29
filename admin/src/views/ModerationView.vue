@@ -6,6 +6,7 @@ import { api } from '../api'
 import type {
   Annotation,
   AnnotationBrief,
+  AnnotationKind,
   Comment,
   ModerationComment,
   ModerationCounts,
@@ -77,6 +78,35 @@ const actionLabels: Record<string, string> = {
   reject: '拒绝',
   hide: '隐藏',
   restore: '恢复',
+}
+
+const kindLabels: Record<AnnotationKind, string> = {
+  note: '批注',
+  question: '疑问',
+  suggestion: '建议',
+  correction: '纠正',
+  praise: '赞赏',
+}
+
+const kindTypes: Record<AnnotationKind, 'info' | 'primary' | 'warning' | 'danger' | 'success'> = {
+  note: 'info',
+  question: 'primary',
+  suggestion: 'warning',
+  correction: 'danger',
+  praise: 'success',
+}
+
+function kindOf(row: RowLike): AnnotationKind {
+  const raw = (row as { kind?: string }).kind
+  return raw && raw in kindLabels ? (raw as AnnotationKind) : 'note'
+}
+
+function kindLabel(row: RowLike): string {
+  return kindLabels[kindOf(row)]
+}
+
+function kindTagType(row: RowLike): 'info' | 'primary' | 'warning' | 'danger' | 'success' {
+  return kindTypes[kindOf(row)]
 }
 
 const statusTotals = computed<Record<Status, number>>(() => ({
@@ -515,6 +545,12 @@ onBeforeUnmount(() => {
               <el-table-column label="内容" min-width="380">
                 <template #default="{ row }">
                   <div class="content-cell">
+                    <el-tag
+                      class="kind-tag"
+                      size="small"
+                      effect="plain"
+                      :type="kindTagType(row)"
+                    >{{ kindLabel(row) }}</el-tag>
                     <blockquote class="quote">「{{ row.quoteExact }}」</blockquote>
                     <p class="body">{{ annotationBody(row) }}</p>
                     <div class="sub">
@@ -597,6 +633,13 @@ onBeforeUnmount(() => {
                 <template #default="{ row }">
                   <div class="content-cell">
                     <p class="body">{{ row.content }}</p>
+                    <el-tag
+                      v-if="row.parent"
+                      class="kind-tag"
+                      size="small"
+                      effect="plain"
+                      :type="kindTagType(row.parent)"
+                    >{{ kindLabel(row.parent) }}</el-tag>
                     <blockquote v-if="row.parent" class="quote">「{{ row.parent.quoteExact }}」</blockquote>
                     <p v-if="parentBody(row)" class="parent-body">
                       批注正文：{{ parentBody(row) }}
@@ -680,6 +723,9 @@ onBeforeUnmount(() => {
             </el-link>
           </div>
           <blockquote class="quote">「{{ contextAnnotation.quoteExact }}」</blockquote>
+          <el-tag class="kind-tag" size="small" effect="plain" :type="kindTagType(contextAnnotation)">
+            {{ kindLabel(contextAnnotation) }}
+          </el-tag>
           <div class="context-meta">
             <span>{{ contextAnnotation.pageTitle || contextAnnotation.pageKey }}</span>
             <span>· {{ contextAnnotation.author.name }}</span>
@@ -753,6 +799,9 @@ onBeforeUnmount(() => {
 }
 .content-cell {
   padding: 2px 0;
+}
+.kind-tag {
+  margin-bottom: 4px;
 }
 .quote {
   margin: 6px 0;

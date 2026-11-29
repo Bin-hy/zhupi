@@ -1,5 +1,5 @@
-import type { Anchor, Annotation, AnnotationComment, Identity, SessionView, SiteConfig, User } from './events'
-import type { Filter } from './state'
+import type { Anchor, Annotation, AnnotationComment, AnnotationKind, Identity, SessionView, SiteConfig, User } from './events'
+import type { Filter, KindFilter } from './state'
 
 export class ApiError extends Error {
   status: number
@@ -17,6 +17,7 @@ export type CreateAnnotationInput = {
   pageKey: string
   pageTitle: string
   anchor: Anchor
+  kind?: AnnotationKind
   content: string
 }
 
@@ -122,10 +123,12 @@ export class AnnotationClient {
     limit = 50,
     sort: AnnotationSort = 'position',
     keyword = '',
+    kind: KindFilter = 'all',
   ): Promise<AnnotationListResult> {
     const search = keyword.trim() ? `&q=${encodeURIComponent(keyword.trim())}` : ''
+    const kindParam = kind && kind !== 'all' ? `&kind=${encodeURIComponent(kind)}` : ''
     return this.request(
-      `/api/v1/annotations?page=${encodeURIComponent(pageKey)}&filter=${filter}&sort=${sort}&cursor=${cursor}&limit=${limit}${search}`,
+      `/api/v1/annotations?page=${encodeURIComponent(pageKey)}&filter=${filter}&sort=${sort}&cursor=${cursor}&limit=${limit}${search}${kindParam}`,
     )
   }
 

@@ -22,6 +22,7 @@ type CreateAnnotationInput struct {
 	PageKey   string
 	PageTitle string
 	Anchor    domain.Anchor
+	Kind      domain.AnnotationKind
 	Content   string
 }
 
@@ -30,6 +31,7 @@ type ListInput struct {
 	Filter  domain.ListFilter
 	Sort    domain.AnnotationSort
 	Keyword string
+	Kind    domain.AnnotationKind
 	Cursor  int64
 	Limit   int
 }
@@ -37,6 +39,7 @@ type ListInput struct {
 type UpdateAnnotationInput struct {
 	Status *domain.AnnotationStatus
 	Anchor *domain.Anchor
+	Kind   *domain.AnnotationKind
 }
 
 type PageResult struct {
@@ -80,6 +83,13 @@ func (s *AnnotationService) ListPage(ctx context.Context, p domain.Principal, si
 	if len([]rune(keyword)) > 100 {
 		keyword = string([]rune(keyword)[:100])
 	}
+	kind := domain.AnnotationKind(strings.TrimSpace(string(in.Kind)))
+	if kind == "all" {
+		kind = ""
+	}
+	if kind != "" && !kind.Valid() {
+		return PageResult{}, domain.Invalid("invalid_kind", "不支持的批注类型")
+	}
 	include := p.IsSuperadmin || p.IsSiteAdmin
 	list, next, err := s.annotations.ListAnnotations(ctx, store.AnnotationQuery{
 		SiteID:            site.ID,
@@ -88,6 +98,7 @@ func (s *AnnotationService) ListPage(ctx context.Context, p domain.Principal, si
 		Filter:            filter,
 		Sort:              sort,
 		Keyword:           keyword,
+		Kind:              kind,
 		IncludeUnapproved: include,
 		Cursor:            in.Cursor,
 		Limit:             in.Limit,
@@ -124,11 +135,16 @@ func (s *AnnotationService) Create(ctx context.Context, p domain.Principal, site
 	if !withinRunes(content, 1, 4000) {
 		return domain.Annotation{}, domain.Invalid("validation_error", "批注内容需为 1–4000 字")
 	}
-	if err := validateAnchor(in.Anchor); err != nil {
-		return domain.Annotation{}, err
+	kind := in.Kind
+	if kind == "" {
+		kind = domain.KindNote
 	}
-	if in.Anchor.Quote.Type == "" {
-		in.Anchor.Quote.Type = "TextQuoteSelector"
+	if !kind.Valid() {
+		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注类型")
+	}
+	anchor, err := normalizeAnchor(in.Anchor)
+	if err != nil {
+		return domain.Annotation{}, err
 	}
 
 	moderation := domain.ModerationApproved
@@ -139,9 +155,10 @@ func (s *AnnotationService) Create(ctx context.Context, p domain.Principal, site
 		SiteID:     site.ID,
 		PageKey:    pageKey,
 		PageTitle:  truncate(strings.TrimSpace(in.PageTitle), 200),
-		Anchor:     in.Anchor,
-		QuoteExact: in.Anchor.Quote.Exact,
-		Section:    in.Anchor.Section,
+		Anchor:     anchor,
+		QuoteExact: anchor.DisplayText(),
+		Section:    anchor.Section,
+		Kind:       kind,
 		Status:     domain.AnnotationOpen,
 		Moderation: moderation,
 		Visibility: domain.VisibilityVisible,
@@ -158,18 +175,14 @@ func (s *AnnotationService) Update(ctx context.Context, p domain.Principal, site
 	if !canManage(p, a.CreatedBy) {
 		return domain.Annotation{}, domain.ErrForbidden
 	}
-	if in.Status == nil && in.Anchor == nil {
-		return domain.Annotation{}, domain.Invalid("validation_error", "至少需要 status 或 anchor")
+	if in.Status == nil && in.Anchor == nil && in.Kind == nil {
+		return domain.Annotation{}, domain.Invalid("validation_error", "至少需要 status、anchor 或 kind")
 	}
 
 	var anchor *domain.Anchor
 	if in.Anchor != nil {
-		normalized := *in.Anchor
-		normalized.Quote.Exact = strings.TrimSpace(normalized.Quote.Exact)
-		if normalized.Quote.Type == "" {
-			normalized.Quote.Type = "TextQuoteSelector"
-		}
-		if err := validateAnchor(normalized); err != nil {
+		normalized, err := normalizeAnchor(*in.Anchor)
+		if err != nil {
 			return domain.Annotation{}, err
 		}
 		anchor = &normalized
@@ -177,9 +190,17 @@ func (s *AnnotationService) Update(ctx context.Context, p domain.Principal, site
 	if in.Status != nil && !in.Status.Valid() {
 		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注状态")
 	}
+	if in.Kind != nil && !in.Kind.Valid() {
+		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注类型")
+	}
 
 	if in.Status != nil {
 		if err := s.annotations.UpdateAnnotationStatus(ctx, siteID, id, *in.Status); err != nil {
+			return domain.Annotation{}, err
+		}
+	}
+	if in.Kind != nil {
+		if err := s.annotations.UpdateAnnotationKind(ctx, siteID, id, *in.Kind); err != nil {
 			return domain.Annotation{}, err
 		}
 	}
@@ -255,21 +276,130 @@ func canManage(p domain.Principal, authorID int64) bool {
 	return p.User.ID == authorID || p.IsSuperadmin || p.IsSiteAdmin
 }
 
-func validateAnchor(a domain.Anchor) error {
-	a.Quote.Exact = strings.TrimSpace(a.Quote.Exact)
-	if !withinRunes(a.Quote.Exact, 1, 2000) {
-		return domain.Invalid("validation_error", "锚点文本需为 1–2000 字")
+func normalizeAnchorType(t string) string {
+	t = strings.ToLower(strings.TrimSpace(t))
+	if t == "" {
+		return "text"
 	}
-	if !withinRunes(a.Quote.Prefix, 0, 500) || !withinRunes(a.Quote.Suffix, 0, 500) {
-		return domain.Invalid("validation_error", "锚点上下文过长")
+	return t
+}
+
+func normalizeAnchor(a domain.Anchor) (domain.Anchor, error) {
+	a.Type = normalizeAnchorType(a.Type)
+	a.Section = strings.TrimSpace(a.Section)
+	switch a.Type {
+	case "text":
+		if a.Quote == nil {
+			return a, domain.Invalid("validation_error", "缺少锚点文本")
+		}
+		a.Quote.Exact = strings.TrimSpace(a.Quote.Exact)
+		if a.Quote.Type == "" {
+			a.Quote.Type = "TextQuoteSelector"
+		}
+		a.Selector = nil
+	case "element":
+		if a.Selector != nil {
+			a.Selector.CSS = strings.TrimSpace(a.Selector.CSS)
+			a.Selector.Tag = strings.ToLower(strings.TrimSpace(a.Selector.Tag))
+			a.Selector.Fingerprint = strings.TrimSpace(a.Selector.Fingerprint)
+			a.Selector.Src = strings.TrimSpace(a.Selector.Src)
+			a.Selector.Alt = strings.TrimSpace(a.Selector.Alt)
+			a.Selector.Label = strings.TrimSpace(a.Selector.Label)
+		}
+		// 元素锚点不携带 quote/code，避免旧客户端把 label 当作正文高亮。
+		a.Quote = nil
+		a.Position = nil
+		a.Code = nil
+	}
+	if err := validateAnchor(a); err != nil {
+		return a, err
+	}
+	return a, nil
+}
+
+func validateAnchor(a domain.Anchor) error {
+	switch normalizeAnchorType(a.Type) {
+	case "text":
+		if a.Quote == nil {
+			return domain.Invalid("validation_error", "缺少锚点文本")
+		}
+		if !withinRunes(a.Quote.Exact, 1, 2000) {
+			return domain.Invalid("validation_error", "锚点文本需为 1–2000 字")
+		}
+		if !withinRunes(a.Quote.Prefix, 0, 500) || !withinRunes(a.Quote.Suffix, 0, 500) {
+			return domain.Invalid("validation_error", "锚点上下文过长")
+		}
+		if a.Position != nil && (a.Position.Start < 0 || a.Position.End < a.Position.Start) {
+			return domain.Invalid("validation_error", "字符偏移不合法")
+		}
+		if a.Code != nil {
+			if a.Code.BlockIndex < 0 {
+				return domain.Invalid("validation_error", "代码块位置不合法")
+			}
+			if a.Code.LineStart < 0 || a.Code.LineEnd < 0 {
+				return domain.Invalid("validation_error", "代码行号不合法")
+			}
+			if a.Code.LineEnd > 0 && a.Code.LineStart > a.Code.LineEnd {
+				return domain.Invalid("validation_error", "代码行号不合法")
+			}
+			if !withinRunes(a.Code.Language, 0, 32) {
+				return domain.Invalid("validation_error", "代码语言标识过长")
+			}
+			if a.Code.BlockHash != "" && !isHex(a.Code.BlockHash) {
+				return domain.Invalid("validation_error", "代码块哈希不合法")
+			}
+		}
+	case "element":
+		s := a.Selector
+		if s == nil {
+			return domain.Invalid("validation_error", "缺少元素选择器")
+		}
+		if !withinRunes(s.Label, 1, 200) {
+			return domain.Invalid("validation_error", "元素描述需为 1–200 字")
+		}
+		if s.CSS == "" && s.Fingerprint == "" {
+			return domain.Invalid("validation_error", "元素锚点缺少定位信息")
+		}
+		if len(s.CSS) > 1000 {
+			return domain.Invalid("validation_error", "元素 CSS 路径过长")
+		}
+		if s.Tag != "" && (!withinRunes(s.Tag, 1, 32) || !isElementTag(s.Tag)) {
+			return domain.Invalid("validation_error", "元素标签不合法")
+		}
+		if s.Fingerprint != "" && !isHex(s.Fingerprint) {
+			return domain.Invalid("validation_error", "元素指纹不合法")
+		}
+		if len(s.Src) > 1000 || len(s.Alt) > 1000 {
+			return domain.Invalid("validation_error", "元素描述过长")
+		}
+	default:
+		return domain.Invalid("validation_error", "不支持的锚点类型")
 	}
 	if !withinRunes(a.Section, 0, 200) {
 		return domain.Invalid("validation_error", "章节标题过长")
 	}
-	if a.Position != nil && (a.Position.Start < 0 || a.Position.End < a.Position.Start) {
-		return domain.Invalid("validation_error", "字符偏移不合法")
-	}
 	return nil
+}
+
+func isElementTag(s string) bool {
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func isHex(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 func withinRunes(s string, min, max int) bool {

@@ -1,12 +1,13 @@
 import type { Messages } from '../i18n'
 import { messages } from '../i18n'
-import type { Annotation } from '../events'
-import type { Filter, SDKState, SortMode, ThemeMode } from '../state'
+import type { Annotation, AnnotationKind } from '../events'
+import type { Filter, KindFilter, SDKState, SortMode, ThemeMode } from '../state'
 import { Composer } from './composer'
 import { ConfirmDialog, type ConfirmOptions } from './confirm'
 import { Drawer } from './drawer'
 import { FocusTrap } from './focus-trap'
 import { Host } from './host'
+import { ElementOverlay } from './overlay'
 import { Toast, type ToastKind } from './toast'
 import { Toolbar } from './toolbar'
 
@@ -16,7 +17,7 @@ export type UIHandlers = {
   onLogin: (providerId: number) => void
   onDevLogin: () => void
   onLogout: () => void
-  onSubmit: (text: string) => void
+  onSubmit: (text: string, kind: AnnotationKind) => void
   onCancelComposer: () => void
   onReply: (id: number, text: string) => Promise<boolean> | boolean | void
   onResolve: (annotation: Annotation) => void
@@ -28,6 +29,7 @@ export type UIHandlers = {
   onRelocate: (id: number) => void
   onCancelRelocate: () => void
   onFilterChange: (filter: Filter) => void
+  onKindChange: (kind: KindFilter) => void
   onSearchChange: (query: string) => void
   onSortChange: (sort: SortMode) => void
   onPrev: () => void
@@ -67,6 +69,9 @@ export class AnnotationUI {
   private readonly relocateText: HTMLSpanElement
   private readonly drawerTrap: FocusTrap
   private readonly composerTrap: FocusTrap
+  private readonly overlay: ElementOverlay
+  private elementTargets = new Map<number, HTMLElement>()
+  private elementList: Annotation[] = []
   private state: SDKState | null = null
   private msg: Messages
   private drawerTrapActive = false
@@ -94,7 +99,10 @@ export class AnnotationUI {
     this.relocateText = this.relocateBanner.querySelector('.relocate-text')!
 
     this.toolbar = new Toolbar(this.host.root)
-    this.composer = new Composer(this.host.root, () => this.handlers.onSubmit(this.composer.value()))
+    this.overlay = new ElementOverlay(this.host.root, (id) => this.handlers.onFocus(id))
+    this.composer = new Composer(this.host.root, () =>
+      this.handlers.onSubmit(this.composer.value(), this.composer.kind()),
+    )
     this.drawer = new Drawer(this.host.root)
     this.confirmDialog = new ConfirmDialog(this.host.root)
     this.toastView = new Toast(this.host.root)
@@ -147,6 +155,7 @@ export class AnnotationUI {
     this.msg = messages(locale)
     this.composer.setMessages(this.msg)
     this.updateLabels()
+    this.overlay.sync(this.elementTargets, this.elementList, this.msg.elementPin)
     if (this.state) this.drawer.render(this.state, this.msg, this.options.devLogin)
   }
 
@@ -158,12 +167,30 @@ export class AnnotationUI {
     this.host.setAccent(color)
   }
 
-  showToolbar(rect: { left: number; top: number; width: number; height: number }, loggedIn: boolean): void {
-    this.toolbar.show(rect, loggedIn, this.msg)
+  showToolbar(
+    rect: { left: number; top: number; width: number; height: number },
+    loggedIn: boolean,
+    mode: 'text' | 'element' = 'text',
+  ): void {
+    this.toolbar.show(rect, loggedIn, this.msg, mode)
   }
 
   hideToolbar(): void {
     this.toolbar.hide()
+  }
+
+  setElementTargets(targets: Map<number, HTMLElement>, list: Annotation[]): void {
+    this.elementTargets = targets
+    this.elementList = list
+    this.overlay.sync(targets, list, this.msg.elementPin)
+  }
+
+  focusElement(id: number, scroll = true): boolean {
+    return this.overlay.focus(id, scroll)
+  }
+
+  clearElementActive(): void {
+    this.overlay.clearActive()
   }
 
   openComposer(quote: string): void {
@@ -224,12 +251,13 @@ export class AnnotationUI {
     this.handlers.onToggleAccount(false)
   }
 
-  setRelocateMode(active: boolean, quote?: string): void {
+  setRelocateMode(active: boolean, quote?: string, element = false): void {
     this.relocateBanner.hidden = !active
+    const hint = element ? this.msg.relocateElementHint : this.msg.relocateHint
     this.relocateText.textContent = active
       ? quote
-        ? `${this.msg.relocateHint}\n“${quote}”`
-        : this.msg.relocateHint
+        ? `${hint}\n“${quote}”`
+        : hint
       : ''
     this.relocateBanner.querySelector('button')!.textContent = this.msg.cancel
   }
@@ -258,6 +286,7 @@ export class AnnotationUI {
   destroy(): void {
     this.drawerTrap.release()
     this.composerTrap.release()
+    this.overlay.destroy()
     this.confirmDialog.destroy()
     this.toastView.destroy()
     this.toolbar.destroy()
@@ -340,7 +369,7 @@ export class AnnotationUI {
         this.toolbar.hide()
         break
       case 'publish':
-        this.handlers.onSubmit(this.composer.value())
+        this.handlers.onSubmit(this.composer.value(), this.composer.kind())
         break
       case 'cancel':
         this.handlers.onCancelComposer()
@@ -397,6 +426,9 @@ export class AnnotationUI {
         this.handlers.onCopyLink(id)
         break
       case 'copy-quote-text':
+        this.handlers.onCopyQuoteText(id)
+        break
+      case 'copy-code':
         this.handlers.onCopyQuoteText(id)
         break
       case 'prev-annotation':
@@ -471,6 +503,10 @@ export class AnnotationUI {
     const target = event.target as HTMLElement
     if (target instanceof HTMLSelectElement && target.dataset.role === 'sort') {
       this.handlers.onSortChange(target.value as SortMode)
+      return
+    }
+    if (target instanceof HTMLSelectElement && target.dataset.role === 'kind') {
+      this.handlers.onKindChange(target.value as KindFilter)
     }
   }
 

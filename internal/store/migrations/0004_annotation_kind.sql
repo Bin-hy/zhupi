@@ -1,0 +1,1 @@
+ALTER TABLE annotations ADD COLUMN kind TEXT NOT NULL DEFAULT 'note';

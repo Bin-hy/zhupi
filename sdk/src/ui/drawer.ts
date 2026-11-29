@@ -1,4 +1,5 @@
-import type { Annotation } from '../events'
+import type { Annotation, AnnotationKind, CodeContext } from '../events'
+import { isElementAnchor, isTextAnchor } from '../events'
 import type { Messages } from '../i18n'
 import type { Filter, SDKState } from '../state'
 import { searchAnnotations, sortForDisplay } from '../state'
@@ -8,6 +9,35 @@ import { renderRichText } from '../utils/rich'
 import { avatar, renderAccount } from './account'
 
 const FILTERS: Filter[] = ['all', 'mine', 'resolved', 'pending']
+const KINDS: AnnotationKind[] = ['note', 'question', 'suggestion', 'correction', 'praise']
+
+function kindOf(kind: string | undefined): AnnotationKind {
+  return KINDS.includes(kind as AnnotationKind) ? (kind as AnnotationKind) : 'note'
+}
+
+function kindLabel(kind: AnnotationKind, msg: Messages): string {
+  switch (kind) {
+    case 'question':
+      return msg.kindQuestion
+    case 'suggestion':
+      return msg.kindSuggestion
+    case 'correction':
+      return msg.kindCorrection
+    case 'praise':
+      return msg.kindPraise
+    default:
+      return msg.kindNote
+  }
+}
+
+function codeLabel(code: CodeContext | undefined, msg: Messages): string {
+  if (!code) return ''
+  const start = code.lineStart || 0
+  const end = code.lineEnd || 0
+  const lines = start > 0 ? `L${start}${end > start ? `–L${end}` : ''}` : ''
+  const text = [code.language || '', lines].filter(Boolean).join(' · ')
+  return text || msg.codeBlock
+}
 
 export class Drawer {
   readonly el: HTMLElement
@@ -18,6 +48,7 @@ export class Drawer {
   private readonly tools: HTMLElement
   private readonly searchInput: HTMLInputElement
   private readonly sortSelect: HTMLSelectElement
+  private readonly kindSelect: HTMLSelectElement
   private readonly tabsEl: HTMLElement
   private readonly navEl: HTMLElement
   private readonly navPos: HTMLElement
@@ -50,6 +81,7 @@ export class Drawer {
             <option value="position"></option>
             <option value="newest"></option>
           </select>
+          <select class="sort-select kind-select" data-role="kind"></select>
         </div>
         <div class="tabs" role="tablist"></div>
       </div>
@@ -63,6 +95,7 @@ export class Drawer {
     this.tools = this.el.querySelector('.drawer-tools')!
     this.searchInput = this.el.querySelector('.search-input')!
     this.sortSelect = this.el.querySelector('.sort-select')!
+    this.kindSelect = this.el.querySelector('.kind-select')!
     this.tabsEl = this.el.querySelector('.tabs')!
     this.navEl = this.el.querySelector('.drawer-nav')!
     this.navPos = this.el.querySelector('.nav-pos')!
@@ -92,6 +125,12 @@ export class Drawer {
     this.sortSelect.options[0].textContent = msg.sortPosition
     this.sortSelect.options[1].textContent = msg.sortNewest
     this.sortSelect.value = state.sort
+    this.kindSelect.setAttribute('aria-label', msg.kindLabel)
+    const kindOptions = [`<option value="all">${msg.kindAll}</option>`]
+      .concat(KINDS.map((kind) => `<option value="${kind}">${kindLabel(kind, msg)}</option>`))
+      .join('')
+    if (this.kindSelect.innerHTML !== kindOptions) this.kindSelect.innerHTML = kindOptions
+    this.kindSelect.value = state.kindFilter
 
     this.tabsEl.innerHTML = FILTERS.map((filter) => {
       const label =
@@ -192,7 +231,11 @@ export class Drawer {
   private renderAnnotation(a: Annotation, state: SDKState, msg: Messages): string {
     const user = state.user
     const canManage = !!user && (user.isSuperadmin || user.id === a.author.id)
+    const kind = kindOf(a.kind)
+    const code = isTextAnchor(a.anchor) ? a.anchor.code : undefined
     const badges = [
+      `<span class="badge kind kind-${kind}">${kindLabel(kind, msg)}</span>`,
+      isElementAnchor(a.anchor) ? `<span class="badge element">${msg.elementBadge}</span>` : '',
       state.unreadIds.has(a.id) ? `<span class="badge new">${msg.newBadge}</span>` : '',
       a.moderation === 'pending' ? `<span class="badge warn">${msg.pending}</span>` : '',
       a.moderation === 'rejected' ? `<span class="badge danger">${msg.rejected}</span>` : '',
@@ -241,7 +284,7 @@ export class Drawer {
         <span title="${escapeAttr(absoluteTime(a.createdAt, state.locale))}">${relativeTime(a.createdAt, state.locale)}</span>
         ${badges}
       </div>
-      <blockquote class="quote" data-action="focus" data-id="${a.id}" title="${escapeAttr(msg.jumpToText)}">${escapeHtml(a.quoteExact)}</blockquote>
+      <blockquote class="quote" data-action="focus" data-id="${a.id}" title="${escapeAttr(msg.jumpToText)}">${code ? `<span class="code-meta">${escapeHtml(codeLabel(code, msg))}</span>` : ''}<span class="quote-text">${escapeHtml(a.quoteExact)}</span></blockquote>
       ${hint}
       ${comments}
       ${
@@ -259,6 +302,7 @@ export class Drawer {
             : ''
         }
         ${state.orphans.has(a.id) && canManage ? `<button class="btn" data-action="relocate" data-id="${a.id}" type="button">${msg.relocate}</button>` : ''}
+        ${code ? `<button class="btn" data-action="copy-code" data-id="${a.id}" type="button">${msg.copyCode}</button>` : ''}
         <button class="btn" data-action="copy-quote-text" data-id="${a.id}" type="button">${msg.copyQuote}</button>
         <button class="btn" data-action="copy-link" data-id="${a.id}" type="button">${msg.copyLink}</button>
         ${canManage ? `<button class="btn danger" data-action="delete" data-id="${a.id}" type="button">${msg.delete}</button>` : ''}

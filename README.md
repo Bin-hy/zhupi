@@ -134,11 +134,20 @@ make test    # Go + SDK 测试
 
 开发环境、仓库结构、测试与发布流程见 [本地开发与测试](https://zhupi.pages.dev/development/local/) 与 [发布流程](https://zhupi.pages.dev/development/release/)。
 
+## 贡献者
+
+<!-- contributors:start -->
+<p align="center">
+<a href="https://github.com/Bin-hy" title="Bin-hy"><img src="https://github.com/Bin-hy.png?size=96" width="48" height="48" alt="Bin-hy"></a>
+<a href="https://github.com/qin-net" title="qin-net"><img src="https://github.com/qin-net.png?size=96" width="48" height="48" alt="qin-net"></a>
+</p>
+<!-- contributors:end -->
+
+完整名单、角色与贡献范围见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+
 ## 许可与致谢
 
 [MIT License](LICENSE) © 2026 Bin-hy
-
-贡献者名单见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 
 SDK 同时发布在 npm：[`zhupi-sdk`](https://www.npmjs.com/package/zhupi-sdk)。
 

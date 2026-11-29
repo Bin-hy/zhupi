@@ -1,6 +1,15 @@
-import type { Annotation, AnnotationComment, Identity, SessionView, SiteConfig, User } from './events'
+import type {
+  Annotation,
+  AnnotationComment,
+  AnnotationKind,
+  Identity,
+  SessionView,
+  SiteConfig,
+  User,
+} from './events'
 
 export type Filter = 'all' | 'mine' | 'resolved' | 'pending'
+export type KindFilter = AnnotationKind | 'all'
 export type ThemeMode = 'auto' | 'light' | 'dark'
 export type SortMode = 'position' | 'newest'
 
@@ -25,6 +34,7 @@ export type SDKState = {
   orphans: Set<number>
   activeId: number | null
   filter: Filter
+  kindFilter: KindFilter
   sort: SortMode
   search: string
   unreadIds: Set<number>
@@ -55,6 +65,7 @@ export function initialState(): SDKState {
     orphans: new Set(),
     activeId: null,
     filter: 'all',
+    kindFilter: 'all',
     sort: 'position',
     search: '',
     unreadIds: new Set(),

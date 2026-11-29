@@ -54,6 +54,7 @@ type AnnotationBrief struct {
 	QuoteExact string                  `json:"quoteExact"`
 	Body       string                  `json:"body,omitempty"`
 	Section    string                  `json:"section,omitempty"`
+	Kind       domain.AnnotationKind   `json:"kind"`
 	Status     domain.AnnotationStatus `json:"status"`
 	Moderation domain.ModerationStatus `json:"moderation"`
 	Visibility domain.Visibility       `json:"visibility"`
@@ -141,7 +142,7 @@ func (m *ModerationService) Queue(ctx context.Context, p domain.Principal, siteI
 			out[i].Parent = &AnnotationBrief{
 				ID: a.ID, PageKey: a.PageKey, PageTitle: a.PageTitle, QuoteExact: a.QuoteExact,
 				Body:    bodies[a.ID],
-				Section: a.Section, Status: a.Status, Moderation: a.Moderation,
+				Section: a.Section, Kind: a.Kind, Status: a.Status, Moderation: a.Moderation,
 				Visibility: a.Visibility, Author: a.Author,
 			}
 		}

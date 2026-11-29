@@ -1,6 +1,15 @@
 import { AnnotationClient, ApiError } from './client'
-import { Emitter, type Annotation, type EventMap, type Identity, type SiteConfig, type User } from './events'
-import { describeSelection, highlightAnnotations, selectionAllowed, sortByDocumentOrder } from './anchor'
+import { Emitter, isElementAnchor, type Anchor, type Annotation, type AnnotationKind, type EventMap, type Identity, type SiteConfig, type User } from './events'
+import {
+  classifySelection,
+  describeElement,
+  describeSelection,
+  elementFromTarget,
+  elementLabel,
+  highlightAnnotations,
+  resolveElementAnnotations,
+  sortByDocumentOrder,
+} from './anchor'
 import { AnnotationUI } from './ui/ui'
 import type { ConfirmOptions } from './ui/confirm'
 import {
@@ -14,6 +23,7 @@ import {
   sortForDisplay,
   upsertAnnotation,
   type Filter,
+  type KindFilter,
   type SDKState,
   type SortMode,
   type ThemeMode,
@@ -31,10 +41,13 @@ import {
 export type {
   Annotation,
   AnnotationComment,
+  AnnotationKind,
   User,
   Author,
   QuoteSelector,
   Anchor,
+  AnchorType,
+  CodeContext,
   AuthProvider,
   SiteConfig,
   Identity,
@@ -74,6 +87,9 @@ export class AnnotationInstance {
   private pageTitle: string
 
   private savedRange: Range | null = null
+  private savedElement: HTMLElement | null = null
+  private elementTargets = new Map<number, HTMLElement>()
+  private lastMixedNotice = 0
   private selectedQuote = ''
   private cleanupHighlights: (() => void) | null = null
   private selectionTimer: number | undefined
@@ -114,7 +130,7 @@ export class AnnotationInstance {
         onLogin: (id) => this.login(id),
         onDevLogin: () => void this.devLogin(),
         onLogout: () => void this.logout(),
-        onSubmit: (text) => void this.submitAnnotation(text),
+        onSubmit: (text, kind) => void this.submitAnnotation(text, kind),
         onCancelComposer: () => this.cancelComposer(),
         onReply: (id, text) => this.reply(id, text),
         onResolve: (a) => void this.resolve(a),
@@ -126,6 +142,7 @@ export class AnnotationInstance {
         onRelocate: (id) => this.startRelocate(id),
         onCancelRelocate: () => this.cancelRelocate(),
         onFilterChange: (filter) => void this.changeFilter(filter),
+        onKindChange: (kind) => void this.changeKind(kind),
         onSearchChange: (query) => this.changeSearch(query),
         onSortChange: (sort) => void this.changeSort(sort),
         onPrev: () => this.navigate(-1),
@@ -200,6 +217,9 @@ export class AnnotationInstance {
     })
     this.ui.setComposerDraftKey(this.draftKey())
     this.savedRange = null
+    this.savedElement = null
+    this.elementTargets = new Map()
+    this.ui.setElementTargets(this.elementTargets, [])
     this.selectedQuote = ''
     this.ui.closeComposer()
     this.ui.hideToolbar()
@@ -316,6 +336,7 @@ export class AnnotationInstance {
         limit,
         this.state.sort,
         this.state.search,
+        this.state.kindFilter,
       )
       if (seq !== this.loadSeq) return
       const annotations = reset
@@ -352,7 +373,11 @@ export class AnnotationInstance {
     this.cleanupHighlights = await highlightAnnotations(this.selectRoot, this.state.annotations, (id) =>
       orphans.add(id),
     )
-    const annotations = sortByDocumentOrder(this.selectRoot, this.state.annotations)
+    this.elementTargets = resolveElementAnnotations(this.selectRoot, this.state.annotations, (id) =>
+      orphans.add(id),
+    )
+    const annotations = sortByDocumentOrder(this.selectRoot, this.state.annotations, this.elementTargets)
+    this.ui.setElementTargets(this.elementTargets, annotations)
     this.state = mergeState(this.state, { orphans, annotations })
   }
 
@@ -364,6 +389,12 @@ export class AnnotationInstance {
     }
     this.state = mergeState(this.state, { filter })
     this.commitState()
+    await this.loadList(true)
+  }
+
+  private async changeKind(kind: KindFilter): Promise<void> {
+    if (kind === this.state.kindFilter) return
+    this.state = mergeState(this.state, { kindFilter: kind, activeId: null })
     await this.loadList(true)
   }
 
@@ -381,6 +412,11 @@ export class AnnotationInstance {
     this.state = mergeState(this.state, { sort })
     saveSortPreference(this.apiBase, this.options.siteKey, sort)
     await this.loadList(true)
+  }
+
+  private supportsElements(): boolean {
+    const types = this.state.siteConfig?.capabilities?.anchorTypes
+    return Array.isArray(types) && types.includes('element')
   }
 
   private navigate(delta: number): void {
@@ -468,6 +504,8 @@ export class AnnotationInstance {
     if (this.selectionTimer) window.clearTimeout(this.selectionTimer)
     this.selectionTimer = window.setTimeout(() => {
       if (this.relocateTargetId) {
+        const target = this.relocateTarget()
+        if (target && isElementAnchor(target.anchor)) return
         const range = this.currentRange()
         if (range) void this.applyRelocation(range)
         return
@@ -480,8 +518,10 @@ export class AnnotationInstance {
     const selection = window.getSelection()
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
     const range = selection.getRangeAt(0)
-    if (!selectionAllowed(range, this.selectRoot)) return null
-    if (selection.toString().trim().length < 2) return null
+    const target = classifySelection(range, this.selectRoot)
+    if (!target) return null
+    const text = selection.toString()
+    if (target.kind === 'code' ? text.trim().length === 0 : text.trim().length < 2) return null
     return range
   }
 
@@ -489,9 +529,25 @@ export class AnnotationInstance {
     if (this.destroyed || this.ui.isComposerOpen() || this.relocateTargetId) return
     const range = this.currentRange()
     if (!range) {
+      const selection = window.getSelection()
+      const hasText = !!selection && !selection.isCollapsed && selection.toString().trim().length > 0
+      if (hasText) {
+        this.savedElement = null
+        if (this.invalidSelectionRange()) this.notifyMixedSelection()
+        this.ui.hideToolbar()
+        return
+      }
+      if (this.savedElement?.isConnected) {
+        const rect = this.savedElement.getBoundingClientRect()
+        if (rect.width || rect.height) {
+          this.ui.showToolbar(rect, !!this.state.user, 'element')
+          return
+        }
+      }
       this.ui.hideToolbar()
       return
     }
+    this.savedElement = null
     this.savedRange = range.cloneRange()
     const quote = range.toString().trim()
     this.selectedQuote = quote.length > 80 ? `${quote.slice(0, 80)}…` : quote
@@ -501,14 +557,59 @@ export class AnnotationInstance {
     this.ui.showToolbar(box, !!this.state.user)
   }
 
+  /** 跨代码块 / 正文与代码混合的选区无法用单一锚点表达，给出一次节流提示。 */
+  private invalidSelectionRange(): boolean {
+    const selection = window.getSelection()
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false
+    const range = selection.getRangeAt(0)
+    if (!this.selectRoot.contains(range.commonAncestorContainer)) return false
+    if (classifySelection(range, this.selectRoot)) return false
+    try {
+      const holder = document.createElement('div')
+      holder.appendChild(range.cloneContents())
+      return !!holder.querySelector('pre')
+    } catch {
+      return false
+    }
+  }
+
+  private notifyMixedSelection(): void {
+    const now = Date.now()
+    if (now - this.lastMixedNotice < 2000) return
+    this.lastMixedNotice = now
+    this.ui.toast(messages(this.state.locale).mixedSelection)
+  }
+
   private onDocumentClick = (event: MouseEvent): void => {
     if (this.destroyed) return
     const target = event.target as Element | null
     if (this.ui.contains(target as Node | null)) return
     const mark = target?.closest?.('mark.annot-mark') as HTMLElement | null
-    if (!mark) return
-    const id = Number(mark.dataset.annotationId)
-    if (id) this.focus(id)
+    if (mark) {
+      const id = Number(mark.dataset.annotationId)
+      if (id) this.focus(id)
+      return
+    }
+    if (!this.supportsElements()) return
+
+    const relocate = this.relocateTarget()
+    if (relocate && isElementAnchor(relocate.anchor)) {
+      const el = elementFromTarget(event.target as Node | null, this.selectRoot)
+      if (el) void this.applyElementRelocation(el)
+      return
+    }
+
+    const selection = window.getSelection()
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return
+    const el = elementFromTarget(event.target as Node | null, this.selectRoot)
+    if (!el) return
+    this.savedRange = null
+    this.savedElement = el
+    const label = elementLabel(el) || messages(this.state.locale).elementBadge
+    this.selectedQuote = label.length > 80 ? `${label.slice(0, 80)}…` : label
+    const rect = el.getBoundingClientRect()
+    if (!rect.width && !rect.height) return
+    this.ui.showToolbar(rect, !!this.state.user, 'element')
   }
 
   private onKeydown = (event: KeyboardEvent): void => {
@@ -526,28 +627,38 @@ export class AnnotationInstance {
       this.ui.openAccount()
       return
     }
-    if (!this.savedRange) return
+    if (!this.savedRange && !this.savedElement) return
     this.ui.openComposer(this.selectedQuote)
   }
 
   private cancelComposer(): void {
     this.savedRange = null
+    this.savedElement = null
     this.selectedQuote = ''
     this.ui.closeComposer()
     window.getSelection()?.removeAllRanges()
   }
 
-  private async submitAnnotation(text: string): Promise<void> {
-    if (!this.savedRange) return
+  private async submitAnnotation(text: string, kind: AnnotationKind): Promise<void> {
+    if (!this.savedRange && !this.savedElement) return
     const msg = messages(this.state.locale)
     this.ui.setComposerPending(true)
     this.ui.setComposerError('')
     try {
-      const anchor = await describeSelection(this.savedRange, this.selectRoot)
+      const anchor: Anchor | null = this.savedElement
+        ? describeElement(this.savedElement, this.selectRoot, msg.elementBadge)
+        : this.savedRange
+          ? await describeSelection(this.savedRange, this.selectRoot)
+          : null
+      if (!anchor) {
+        this.ui.setComposerError(msg.errorGeneric)
+        return
+      }
       const created = await this.client.createAnnotation({
         pageKey: this.pageKey,
         pageTitle: this.pageTitle,
         anchor,
+        kind,
         content: text,
       })
       this.ui.clearComposerDraft()
@@ -649,10 +760,13 @@ export class AnnotationInstance {
     this.commitState()
     this.ui.focusCard(id)
     const mark = this.selectRoot.querySelector<HTMLElement>(`mark.annot-mark[data-annotation-id="${id}"]`)
-    if (!mark) return
-    mark.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    mark.classList.add('is-active')
-    window.setTimeout(() => mark.classList.remove('is-active'), 1600)
+    if (mark) {
+      mark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      mark.classList.add('is-active')
+      window.setTimeout(() => mark.classList.remove('is-active'), 1600)
+      return
+    }
+    this.ui.focusElement(id)
   }
 
   private async copyQuote(): Promise<void> {
@@ -685,8 +799,14 @@ export class AnnotationInstance {
     this.relocateTargetId = id
     this.ui.hideToolbar()
     this.ui.closeDrawer()
-    this.ui.setRelocateMode(true, annotation.quoteExact)
-    this.ui.announce(messages(this.state.locale).relocateHint)
+    const msg = messages(this.state.locale)
+    this.ui.setRelocateMode(true, annotation.quoteExact, isElementAnchor(annotation.anchor))
+    this.ui.announce(isElementAnchor(annotation.anchor) ? msg.relocateElementHint : msg.relocateHint)
+  }
+
+  private relocateTarget(): Annotation | undefined {
+    if (!this.relocateTargetId) return undefined
+    return this.state.annotations.find((a) => a.id === this.relocateTargetId)
   }
 
   private cancelRelocate(): void {
@@ -698,26 +818,55 @@ export class AnnotationInstance {
 
   private async applyRelocation(range: Range): Promise<void> {
     if (!this.relocateTargetId || this.relocating) return
-    const id = this.relocateTargetId
     const msg = messages(this.state.locale)
     this.relocating = true
     try {
       const anchor = await describeSelection(range, this.selectRoot)
-      const updated = await this.client.updateAnnotation(id, { anchor })
-      this.relocateTargetId = null
-      this.state = mergeState(this.state, {
-        annotations: upsertAnnotation(this.state.annotations, updated),
-      })
-      this.ui.setRelocateMode(false)
-      await this.loadList(true, Math.min(200, Math.max(PAGE_SIZE, this.state.annotations.length)))
-      this.ui.toast(msg.relocateSuccess)
-      this.emitter.emit('updated', updated)
+      if (!anchor) {
+        this.ui.toast(msg.relocateFailed, 'error')
+        return
+      }
+      await this.commitRelocation(anchor)
     } catch (err) {
       this.ui.toast(this.errorMessage(err), 'error')
       this.emitter.emit('error', err instanceof Error ? err : new Error(msg.relocateFailed))
     } finally {
       this.relocating = false
     }
+  }
+
+  private async applyElementRelocation(el: HTMLElement): Promise<void> {
+    if (!this.relocateTargetId || this.relocating) return
+    const msg = messages(this.state.locale)
+    this.relocating = true
+    try {
+      const anchor = describeElement(el, this.selectRoot, msg.elementBadge)
+      if (!anchor) {
+        this.ui.toast(msg.relocateFailed, 'error')
+        return
+      }
+      await this.commitRelocation(anchor)
+    } catch (err) {
+      this.ui.toast(this.errorMessage(err), 'error')
+      this.emitter.emit('error', err instanceof Error ? err : new Error(msg.relocateFailed))
+    } finally {
+      this.relocating = false
+    }
+  }
+
+  private async commitRelocation(anchor: Anchor): Promise<void> {
+    const id = this.relocateTargetId
+    if (!id) return
+    const msg = messages(this.state.locale)
+    const updated = await this.client.updateAnnotation(id, { anchor })
+    this.relocateTargetId = null
+    this.state = mergeState(this.state, {
+      annotations: upsertAnnotation(this.state.annotations, updated),
+    })
+    this.ui.setRelocateMode(false)
+    await this.loadList(true, Math.min(200, Math.max(PAGE_SIZE, this.state.annotations.length)))
+    this.ui.toast(msg.relocateSuccess)
+    this.emitter.emit('updated', updated)
   }
 
   // ---- account ----
@@ -931,6 +1080,8 @@ export class AnnotationInstance {
       this.cleanupHighlights()
       this.cleanupHighlights = null
     }
+    this.elementTargets = new Map()
+    this.ui.setElementTargets(this.elementTargets, [])
   }
 
   private errorMessage(err: unknown): string {
@@ -1048,17 +1199,29 @@ function injectMarkStyles(accent: string): void {
   const safeAccent = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(accent) ? accent : '#087f5b'
   style.textContent = `
     mark.annot-mark {
-      background: color-mix(in srgb, ${safeAccent} 22%, transparent);
+      --annot-kind: ${safeAccent};
+      background: color-mix(in srgb, var(--annot-kind) 22%, transparent);
       color: inherit;
       border-radius: 3px;
       padding: 0 1px;
       cursor: pointer;
-      box-shadow: inset 0 -1px 0 ${safeAccent};
+      box-shadow: inset 0 -1px 0 var(--annot-kind);
     }
-    mark.annot-mark:hover { background: color-mix(in srgb, ${safeAccent} 36%, transparent); }
-    mark.annot-mark.is-active { background: color-mix(in srgb, ${safeAccent} 55%, transparent); }
+    mark.annot-mark[data-kind='question'] { --annot-kind: #2563eb; }
+    mark.annot-mark[data-kind='suggestion'] { --annot-kind: #b7770a; }
+    mark.annot-mark[data-kind='correction'] { --annot-kind: #d64545; }
+    mark.annot-mark[data-kind='praise'] { --annot-kind: #0f766e; }
+    mark.annot-mark:hover { background: color-mix(in srgb, var(--annot-kind) 36%, transparent); }
+    mark.annot-mark.is-active { background: color-mix(in srgb, var(--annot-kind) 55%, transparent); }
+    pre mark.annot-mark,
+    code mark.annot-mark {
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: color-mix(in srgb, var(--annot-kind) 28%, transparent);
+    }
     @media (prefers-color-scheme: dark) {
-      mark.annot-mark { background: color-mix(in srgb, ${safeAccent} 30%, transparent); }
+      mark.annot-mark { background: color-mix(in srgb, var(--annot-kind) 30%, transparent); }
     }
   `
 }

@@ -70,5 +70,13 @@ func (s *Server) handleSiteConfig(w http.ResponseWriter, r *http.Request) {
 		"locale":         site.DefaultLocale,
 		"moderationMode": site.ModerationMode,
 		"providers":      providers,
+		"capabilities": map[string]any{
+			"anchorTypes": []string{"text", "element"},
+			"kinds": []domain.AnnotationKind{
+				domain.KindNote, domain.KindQuestion, domain.KindSuggestion,
+				domain.KindCorrection, domain.KindPraise,
+			},
+			"attachments": false,
+		},
 	})
 }

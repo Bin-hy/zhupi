@@ -79,6 +79,7 @@ https://blog.example.com
 
 ```json
 {
+  "type": "text",
   "quote": {
     "type": "TextQuoteSelector",
     "exact": "被选中的原文",
@@ -86,19 +87,50 @@ https://blog.example.com
     "suffix": "后文若干字符"
   },
   "position": { "start": 120, "end": 146 },
-  "section": "二级标题"
+  "section": "二级标题",
+  "code": {
+    "blockIndex": 0,
+    "language": "ts",
+    "lineStart": 12,
+    "lineEnd": 18,
+    "blockHash": "8f3c2a1d"
+  }
 }
 ```
 
 - `exact` 是被选中的文字，`prefix` / `suffix` 用于在正文变化后做模糊重定位。
 - `position` 是辅助信息，正文改动后可能失效。
+- `code` 只在代码块批注时出现：`blockIndex` 指向页面中的 `<pre>`，`lineStart/lineEnd` 是块内行号，`blockHash` 用于优先定位原代码块；定位时会先按哈希匹配，再退回下标。
 - 页面大改导致无法自动重定位时，SDK 会把批注标记为 orphan，允许手动重新指定位置。
+
+图片、图注、表格、代码块、Mermaid 与 KaTeX 块使用 **元素锚点**（`type: "element"`）：
+
+```json
+{
+  "type": "element",
+  "selector": {
+    "css": "main > figure:nth-of-type(2)",
+    "tag": "figure",
+    "fingerprint": "8d3f27a1",
+    "src": "/img/arch.png",
+    "alt": "系统架构",
+    "label": "系统架构"
+  },
+  "section": "整体架构"
+}
+```
+
+- 元素锚点不带 `quote`；列表里的 `quoteExact` 是便于展示的 `selector.label`。
+- `css` 是相对批注根节点的路径，`fingerprint` 由标签、图片地址、alt 与可见文本计算；`src` / `alt` / `label` 是额外信号。
+- SDK 按多信号打分恢复目标（CSS +3、指纹 +4、src/alt 各 +2、label +1），低于 3 分视为 orphan，避免挂到相似元素上。
+- 站点在 `site-config` 的 `capabilities.anchorTypes` 中声明支持 `element`；旧服务端没有该字段时，SDK 只启用文字批注。
 
 ### 状态与可见性
 
 | 字段 | 取值 | 含义 |
 | --- | --- | --- |
 | `status` | `open` / `resolved` | 是否已解决；作者与管理员可切换 |
+| `kind` | `note` / `question` / `suggestion` / `correction` / `praise` | 批注语义类型，缺省 `note` |
 | `moderation` | `pending` / `approved` / `rejected` | 审核状态；`post` 模式默认 `approved` |
 | `visibility` | `visible` / `hidden` / `deleted` | 对读者是否可见；删除为软删除 |
 

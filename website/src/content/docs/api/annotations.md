@@ -27,17 +27,18 @@ Origin: https://blog.example.com
   "capabilities": {
     "anchorTypes": ["text", "element"],
     "kinds": ["note", "question", "suggestion", "correction", "praise"],
+    "tags": ["bug", "教程"],
     "attachments": false
   }
 }
 ```
 
-SDK 用它渲染登录方式、主题与语言；`capabilities.anchorTypes` 包含 `element` 时才启用图片、表格等元素批注。
+SDK 用它渲染登录方式、主题与语言；`capabilities.anchorTypes` 包含 `element` 时才启用图片、表格等元素批注。`kinds` 是站点启用的批注类型，`tags` 是管理员配置的预设标签；站点关闭元素批注或某些类型后，SDK 不再提供对应入口。
 
 ## 列出批注
 
 ```http
-GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&kind=question&q=缓存&cursor=0&limit=100
+GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&kind=question&tag=bug&q=缓存&cursor=0&limit=100
 ```
 
 | 参数 | 默认 | 说明 |
@@ -46,6 +47,7 @@ GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&kind=question&q=�
 | `filter` | `all` | `all` / `mine` / `resolved` / `pending` |
 | `sort` | `position` | `position`（文档顺序）/ `newest` |
 | `kind` | `all` | 按批注类型过滤；`all` 或省略表示不过滤 |
+| `tag` | 空 | 按单个标签过滤，1–20 字；未知但格式合法的标签返回空列表 |
 | `q` | 空 | 关键词，最多 100 字 |
 | `cursor` | `0` | 上一页的 `nextCursor` |
 | `limit` | `100` | 有效范围 1–200；超过 200 时按 100 处理 |
@@ -74,6 +76,7 @@ GET /api/v1/annotations?page=/posts/1&filter=all&sort=position&kind=question&q=�
       "quoteExact": "被选中的原文",
       "section": "二级标题",
       "kind": "note",
+      "tags": ["bug"],
       "status": "open",
       "moderation": "approved",
       "visibility": "visible",
@@ -115,9 +118,12 @@ Content-Type: application/json
     "position": { "start": 120, "end": 126 },
     "section": "二级标题"
   },
-  "kind": "note"
+  "kind": "note",
+  "tags": ["bug"]
 }
 ```
+
+`tags` 可选，最多 5 个，每个 1–20 字，且必须来自站点预设标签；`kind` 必须是站点启用的类型。
 
 代码块批注在 `anchor` 中额外携带 `code`（`blockIndex` / `language` / `lineStart` / `lineEnd` / `blockHash`），`quote` 只在目标代码块内匹配。
 
@@ -140,7 +146,8 @@ Content-Type: application/json
     },
     "section": "整体架构"
   },
-  "kind": "suggestion"
+  "kind": "suggestion",
+  "tags": ["教程"]
 }
 ```
 
@@ -152,8 +159,9 @@ Content-Type: application/json
 | --- | --- |
 | `pageKey` | 1–512 字符 |
 | `content` | 1–4000 字 |
-| `kind` | `note` / `question` / `suggestion` / `correction` / `praise`，缺省 `note` |
-| `anchor.type` | `text`（或省略）/ `element` |
+| `kind` | 必须在站点启用的类型内，缺省取第一个启用类型 |
+| `tags` | 0–5 个预设标签，每个 1–20 字，不可重复 |
+| `anchor.type` | `text`（或省略）/ `element`；站点关闭元素批注时 `element` 返回 400 |
 | `quote.exact` | 文本锚点 1–2000 字 |
 | `quote.prefix` / `suffix` | 各 0–500 字 |
 | `selector.label` | 元素锚点 1–200 字 |
@@ -196,6 +204,12 @@ Authorization: Bearer <token>
 
 ```json
 { "kind": "suggestion" }
+```
+
+或更新标签；传空数组表示清空：
+
+```json
+{ "tags": ["教程"] }
 ```
 
 只有作者本人、站点管理员或超管可以更新。成功返回更新后的批注。

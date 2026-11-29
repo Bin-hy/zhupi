@@ -81,6 +81,7 @@ export type Annotation = {
   quoteExact: string
   section: string
   kind?: AnnotationKind
+  tags?: string[]
   status: 'open' | 'resolved'
   moderation: string
   visibility: string
@@ -100,6 +101,7 @@ export type AuthProvider = {
 export type Capabilities = {
   anchorTypes?: AnchorType[]
   kinds?: AnnotationKind[]
+  tags?: string[]
   attachments?: boolean
 }
 

@@ -23,6 +23,7 @@ type CreateAnnotationInput struct {
 	PageTitle string
 	Anchor    domain.Anchor
 	Kind      domain.AnnotationKind
+	Tags      []string
 	Content   string
 }
 
@@ -32,6 +33,7 @@ type ListInput struct {
 	Sort    domain.AnnotationSort
 	Keyword string
 	Kind    domain.AnnotationKind
+	Tag     string
 	Cursor  int64
 	Limit   int
 }
@@ -40,6 +42,7 @@ type UpdateAnnotationInput struct {
 	Status *domain.AnnotationStatus
 	Anchor *domain.Anchor
 	Kind   *domain.AnnotationKind
+	Tags   *[]string
 }
 
 type PageResult struct {
@@ -90,6 +93,10 @@ func (s *AnnotationService) ListPage(ctx context.Context, p domain.Principal, si
 	if kind != "" && !kind.Valid() {
 		return PageResult{}, domain.Invalid("invalid_kind", "不支持的批注类型")
 	}
+	tag := strings.TrimSpace(in.Tag)
+	if tag != "" && !withinRunes(tag, 1, 20) {
+		return PageResult{}, domain.Invalid("invalid_tag", "标签需为 1–20 字")
+	}
 	include := p.IsSuperadmin || p.IsSiteAdmin
 	list, next, err := s.annotations.ListAnnotations(ctx, store.AnnotationQuery{
 		SiteID:            site.ID,
@@ -99,6 +106,7 @@ func (s *AnnotationService) ListPage(ctx context.Context, p domain.Principal, si
 		Sort:              sort,
 		Keyword:           keyword,
 		Kind:              kind,
+		Tag:               tag,
 		IncludeUnapproved: include,
 		Cursor:            in.Cursor,
 		Limit:             in.Limit,
@@ -137,12 +145,22 @@ func (s *AnnotationService) Create(ctx context.Context, p domain.Principal, site
 	}
 	kind := in.Kind
 	if kind == "" {
-		kind = domain.KindNote
+		kind = defaultSiteKind(site)
 	}
 	if !kind.Valid() {
 		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注类型")
 	}
+	if !siteEnablesKind(site, kind) {
+		return domain.Annotation{}, domain.Invalid("validation_error", "该站点未启用此批注类型")
+	}
 	anchor, err := normalizeAnchor(in.Anchor)
+	if err != nil {
+		return domain.Annotation{}, err
+	}
+	if anchor.Type == "element" && !site.ElementAnnotations {
+		return domain.Annotation{}, domain.Invalid("validation_error", "该站点未启用元素批注")
+	}
+	tags, err := normalizeAnnotationTags(site.PresetTags, in.Tags)
 	if err != nil {
 		return domain.Annotation{}, err
 	}
@@ -159,6 +177,7 @@ func (s *AnnotationService) Create(ctx context.Context, p domain.Principal, site
 		QuoteExact: anchor.DisplayText(),
 		Section:    anchor.Section,
 		Kind:       kind,
+		Tags:       tags,
 		Status:     domain.AnnotationOpen,
 		Moderation: moderation,
 		Visibility: domain.VisibilityVisible,
@@ -167,16 +186,16 @@ func (s *AnnotationService) Create(ctx context.Context, p domain.Principal, site
 	return s.annotations.CreateAnnotation(ctx, a, content)
 }
 
-func (s *AnnotationService) Update(ctx context.Context, p domain.Principal, siteID, id int64, in UpdateAnnotationInput) (domain.Annotation, error) {
-	a, err := s.annotations.AnnotationByID(ctx, siteID, id)
+func (s *AnnotationService) Update(ctx context.Context, p domain.Principal, site domain.Site, id int64, in UpdateAnnotationInput) (domain.Annotation, error) {
+	a, err := s.annotations.AnnotationByID(ctx, site.ID, id)
 	if err != nil {
 		return domain.Annotation{}, err
 	}
 	if !canManage(p, a.CreatedBy) {
 		return domain.Annotation{}, domain.ErrForbidden
 	}
-	if in.Status == nil && in.Anchor == nil && in.Kind == nil {
-		return domain.Annotation{}, domain.Invalid("validation_error", "至少需要 status、anchor 或 kind")
+	if in.Status == nil && in.Anchor == nil && in.Kind == nil && in.Tags == nil {
+		return domain.Annotation{}, domain.Invalid("validation_error", "至少需要 status、anchor、kind 或 tags")
 	}
 
 	var anchor *domain.Anchor
@@ -185,39 +204,60 @@ func (s *AnnotationService) Update(ctx context.Context, p domain.Principal, site
 		if err != nil {
 			return domain.Annotation{}, err
 		}
+		if normalized.Type == "element" && !site.ElementAnnotations {
+			return domain.Annotation{}, domain.Invalid("validation_error", "该站点未启用元素批注")
+		}
 		anchor = &normalized
 	}
 	if in.Status != nil && !in.Status.Valid() {
 		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注状态")
 	}
-	if in.Kind != nil && !in.Kind.Valid() {
-		return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注类型")
+	if in.Kind != nil {
+		if !in.Kind.Valid() {
+			return domain.Annotation{}, domain.Invalid("validation_error", "不支持的批注类型")
+		}
+		if !siteEnablesKind(site, *in.Kind) {
+			return domain.Annotation{}, domain.Invalid("validation_error", "该站点未启用此批注类型")
+		}
+	}
+	var tags *[]string
+	if in.Tags != nil {
+		normalized, err := normalizeAnnotationTags(site.PresetTags, *in.Tags)
+		if err != nil {
+			return domain.Annotation{}, err
+		}
+		tags = &normalized
 	}
 
 	if in.Status != nil {
-		if err := s.annotations.UpdateAnnotationStatus(ctx, siteID, id, *in.Status); err != nil {
+		if err := s.annotations.UpdateAnnotationStatus(ctx, site.ID, id, *in.Status); err != nil {
 			return domain.Annotation{}, err
 		}
 	}
 	if in.Kind != nil {
-		if err := s.annotations.UpdateAnnotationKind(ctx, siteID, id, *in.Kind); err != nil {
+		if err := s.annotations.UpdateAnnotationKind(ctx, site.ID, id, *in.Kind); err != nil {
+			return domain.Annotation{}, err
+		}
+	}
+	if tags != nil {
+		if err := s.annotations.UpdateAnnotationTags(ctx, site.ID, id, *tags); err != nil {
 			return domain.Annotation{}, err
 		}
 	}
 	if anchor != nil {
-		if err := s.annotations.UpdateAnnotationAnchor(ctx, siteID, id, *anchor); err != nil {
+		if err := s.annotations.UpdateAnnotationAnchor(ctx, site.ID, id, *anchor); err != nil {
 			return domain.Annotation{}, err
 		}
 	}
-	return s.annotations.AnnotationByID(ctx, siteID, id)
+	return s.annotations.AnnotationByID(ctx, site.ID, id)
 }
 
-func (s *AnnotationService) Resolve(ctx context.Context, p domain.Principal, siteID, id int64, resolved bool) error {
+func (s *AnnotationService) Resolve(ctx context.Context, p domain.Principal, site domain.Site, id int64, resolved bool) error {
 	status := domain.AnnotationOpen
 	if resolved {
 		status = domain.AnnotationResolved
 	}
-	_, err := s.Update(ctx, p, siteID, id, UpdateAnnotationInput{Status: &status})
+	_, err := s.Update(ctx, p, site, id, UpdateAnnotationInput{Status: &status})
 	return err
 }
 
@@ -274,6 +314,56 @@ func (s *AnnotationService) DeleteComment(ctx context.Context, p domain.Principa
 
 func canManage(p domain.Principal, authorID int64) bool {
 	return p.User.ID == authorID || p.IsSuperadmin || p.IsSiteAdmin
+}
+
+func siteKinds(site domain.Site) []domain.AnnotationKind {
+	if len(site.EnabledKinds) == 0 {
+		return domain.AllAnnotationKinds()
+	}
+	return site.EnabledKinds
+}
+
+func defaultSiteKind(site domain.Site) domain.AnnotationKind {
+	return siteKinds(site)[0]
+}
+
+func siteEnablesKind(site domain.Site, kind domain.AnnotationKind) bool {
+	for _, candidate := range siteKinds(site) {
+		if candidate == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeAnnotationTags(presets, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{}, nil
+	}
+	if len(raw) > 5 {
+		return nil, domain.Invalid("validation_error", "标签最多 5 个")
+	}
+	allowed := map[string]bool{}
+	for _, preset := range presets {
+		allowed[preset] = true
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, item := range raw {
+		tag := strings.TrimSpace(item)
+		if !withinRunes(tag, 1, 20) {
+			return nil, domain.Invalid("validation_error", "标签需为 1–20 字")
+		}
+		if seen[tag] {
+			return nil, domain.Invalid("validation_error", "标签不能重复")
+		}
+		if !allowed[tag] {
+			return nil, domain.Invalid("validation_error", "标签不在站点预设中")
+		}
+		seen[tag] = true
+		out = append(out, tag)
+	}
+	return out, nil
 }
 
 func normalizeAnchorType(t string) string {

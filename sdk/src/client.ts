@@ -18,6 +18,7 @@ export type CreateAnnotationInput = {
   pageTitle: string
   anchor: Anchor
   kind?: AnnotationKind
+  tags?: string[]
   content: string
 }
 
@@ -124,11 +125,13 @@ export class AnnotationClient {
     sort: AnnotationSort = 'position',
     keyword = '',
     kind: KindFilter = 'all',
+    tag = '',
   ): Promise<AnnotationListResult> {
     const search = keyword.trim() ? `&q=${encodeURIComponent(keyword.trim())}` : ''
     const kindParam = kind && kind !== 'all' ? `&kind=${encodeURIComponent(kind)}` : ''
+    const tagParam = tag.trim() ? `&tag=${encodeURIComponent(tag.trim())}` : ''
     return this.request(
-      `/api/v1/annotations?page=${encodeURIComponent(pageKey)}&filter=${filter}&sort=${sort}&cursor=${cursor}&limit=${limit}${search}${kindParam}`,
+      `/api/v1/annotations?page=${encodeURIComponent(pageKey)}&filter=${filter}&sort=${sort}&cursor=${cursor}&limit=${limit}${search}${kindParam}${tagParam}`,
     )
   }
 

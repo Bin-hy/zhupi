@@ -102,8 +102,7 @@ func (s *Store) ListAdminSiteIDs(ctx context.Context, userID int64) ([]int64, er
 
 func (s *Store) ListSitesForAdmin(ctx context.Context, userID int64) ([]domain.Site, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.key, s.name, s.display_name, s.status, s.moderation_mode,
-		       s.theme_color, s.default_locale, s.created_at, s.updated_at
+		SELECT `+siteColumnsQualified+`
 		FROM sites s JOIN site_admins sa ON sa.site_id = s.id
 		WHERE sa.user_id = ?
 		ORDER BY s.id ASC`, userID)

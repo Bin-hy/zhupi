@@ -35,6 +35,7 @@ describe('state', () => {
     const s = initialState()
     expect(s.filter).toBe('all')
     expect(s.kindFilter).toBe('all')
+    expect(s.tagFilter).toBe('')
     expect(s.theme).toBe('auto')
     expect(s.annotations).toEqual([])
     expect(s.total).toBe(0)

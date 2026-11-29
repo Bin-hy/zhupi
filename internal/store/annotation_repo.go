@@ -13,7 +13,7 @@ import (
 )
 
 const annotationSelect = `
-	a.id, a.site_id, a.page_key, a.page_title, a.anchor_json, a.quote_exact, a.section, a.kind,
+	a.id, a.site_id, a.page_key, a.page_title, a.anchor_json, a.quote_exact, a.section, a.kind, a.tags_json,
 	a.status, a.moderation, a.visibility, a.created_by, a.created_at, a.updated_at,
 	u.id, u.display_name, u.avatar_url`
 
@@ -21,16 +21,25 @@ func scanAnnotationRow(row interface{ Scan(...any) error }) (domain.Annotation, 
 	var (
 		a         domain.Annotation
 		anchorRaw string
+		tagsRaw   string
 		created   int64
 		updated   int64
 	)
-	if err := row.Scan(&a.ID, &a.SiteID, &a.PageKey, &a.PageTitle, &anchorRaw, &a.QuoteExact, &a.Section, &a.Kind,
+	if err := row.Scan(&a.ID, &a.SiteID, &a.PageKey, &a.PageTitle, &anchorRaw, &a.QuoteExact, &a.Section, &a.Kind, &tagsRaw,
 		&a.Status, &a.Moderation, &a.Visibility, &a.CreatedBy, &created, &updated,
 		&a.Author.ID, &a.Author.Name, &a.Author.AvatarURL); err != nil {
 		return domain.Annotation{}, err
 	}
 	if err := json.Unmarshal([]byte(anchorRaw), &a.Anchor); err != nil {
 		return domain.Annotation{}, fmt.Errorf("解析锚点失败 (annotation %d): %w", a.ID, err)
+	}
+	if tagsRaw != "" {
+		if err := json.Unmarshal([]byte(tagsRaw), &a.Tags); err != nil {
+			return domain.Annotation{}, fmt.Errorf("解析标签失败 (annotation %d): %w", a.ID, err)
+		}
+	}
+	if a.Tags == nil {
+		a.Tags = []string{}
 	}
 	a.CreatedAt = fromUnix(created)
 	a.UpdatedAt = fromUnix(updated)
@@ -50,6 +59,13 @@ func (s *Store) CreateAnnotation(ctx context.Context, a domain.Annotation, first
 	if a.Kind == "" {
 		a.Kind = domain.KindNote
 	}
+	if a.Tags == nil {
+		a.Tags = []string{}
+	}
+	tagsJSON, err := json.Marshal(a.Tags)
+	if err != nil {
+		return domain.Annotation{}, err
+	}
 	if a.Moderation == "" {
 		a.Moderation = domain.ModerationApproved
 	}
@@ -65,9 +81,9 @@ func (s *Store) CreateAnnotation(ctx context.Context, a domain.Annotation, first
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO annotations
-			(site_id, page_key, page_title, anchor_json, quote_exact, section, kind, status, moderation, visibility, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.SiteID, a.PageKey, a.PageTitle, string(anchorJSON), a.QuoteExact, a.Section, a.Kind,
+			(site_id, page_key, page_title, anchor_json, quote_exact, section, kind, tags_json, status, moderation, visibility, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.SiteID, a.PageKey, a.PageTitle, string(anchorJSON), a.QuoteExact, a.Section, a.Kind, string(tagsJSON),
 		a.Status, a.Moderation, a.Visibility, a.CreatedBy, toUnix(now), toUnix(now))
 	if err != nil {
 		return domain.Annotation{}, err
@@ -151,6 +167,10 @@ func (s *Store) ListAnnotations(ctx context.Context, q AnnotationQuery) ([]domai
 	if q.Kind != "" && q.Kind != "all" {
 		conds = append(conds, "a.kind = ?")
 		args = append(args, string(q.Kind))
+	}
+	if q.Tag != "" {
+		conds = append(conds, "EXISTS (SELECT 1 FROM json_each(a.tags_json) WHERE json_each.value = ?)")
+		args = append(args, q.Tag)
 	}
 	if keyword := strings.TrimSpace(q.Keyword); keyword != "" {
 		like := likePattern(keyword)
@@ -256,6 +276,29 @@ func (s *Store) UpdateAnnotationKind(ctx context.Context, siteID, id int64, kind
 		SET kind = ?, updated_at = ?
 		WHERE site_id = ? AND id = ?`,
 		string(kind), time.Now().Unix(), siteID, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) UpdateAnnotationTags(ctx context.Context, siteID, id int64, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	raw, err := json.Marshal(tags)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE annotations
+		SET tags_json = ?, updated_at = ?
+		WHERE site_id = ? AND id = ?`,
+		string(raw), time.Now().Unix(), siteID, id)
 	if err != nil {
 		return err
 	}

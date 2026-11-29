@@ -13,6 +13,7 @@ type createAnnotationRequest struct {
 	PageTitle string        `json:"pageTitle"`
 	Anchor    domain.Anchor `json:"anchor"`
 	Kind      string        `json:"kind"`
+	Tags      []string      `json:"tags"`
 	Content   string        `json:"content"`
 }
 
@@ -20,6 +21,7 @@ type patchAnnotationRequest struct {
 	Status *string        `json:"status"`
 	Anchor *domain.Anchor `json:"anchor"`
 	Kind   *string        `json:"kind"`
+	Tags   *[]string      `json:"tags"`
 }
 
 type commentRequest struct {
@@ -34,6 +36,7 @@ func (s *Server) handleListAnnotations(w http.ResponseWriter, r *http.Request) {
 	sort := domain.AnnotationSort(r.URL.Query().Get("sort"))
 	keyword := r.URL.Query().Get("q")
 	kind := domain.AnnotationKind(r.URL.Query().Get("kind"))
+	tag := r.URL.Query().Get("tag")
 	cursor := queryInt64(r, "cursor", 0)
 	limit := int(queryInt64(r, "limit", 100))
 	result, err := s.annotations.ListPage(r.Context(), p, site, service.ListInput{
@@ -42,6 +45,7 @@ func (s *Server) handleListAnnotations(w http.ResponseWriter, r *http.Request) {
 		Sort:    sort,
 		Keyword: keyword,
 		Kind:    kind,
+		Tag:     tag,
 		Cursor:  cursor,
 		Limit:   limit,
 	})
@@ -64,6 +68,7 @@ func (s *Server) handleCreateAnnotation(w http.ResponseWriter, r *http.Request) 
 		PageTitle: req.PageTitle,
 		Anchor:    req.Anchor,
 		Kind:      domain.AnnotationKind(req.Kind),
+		Tags:      req.Tags,
 		Content:   req.Content,
 	})
 	if err != nil {
@@ -94,7 +99,8 @@ func (s *Server) handlePatchAnnotation(w http.ResponseWriter, r *http.Request) {
 		kind := domain.AnnotationKind(*req.Kind)
 		in.Kind = &kind
 	}
-	updated, err := s.annotations.Update(r.Context(), p, site.ID, id, in)
+	in.Tags = req.Tags
+	updated, err := s.annotations.Update(r.Context(), p, site, id, in)
 	if err != nil {
 		s.writeErr(w, r, err)
 		return

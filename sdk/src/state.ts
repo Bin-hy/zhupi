@@ -35,6 +35,7 @@ export type SDKState = {
   activeId: number | null
   filter: Filter
   kindFilter: KindFilter
+  tagFilter: string
   sort: SortMode
   search: string
   unreadIds: Set<number>
@@ -66,6 +67,7 @@ export function initialState(): SDKState {
     activeId: null,
     filter: 'all',
     kindFilter: 'all',
+    tagFilter: '',
     sort: 'position',
     search: '',
     unreadIds: new Set(),

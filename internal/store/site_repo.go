@@ -3,28 +3,77 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/Bin-hy/zhupi/internal/domain"
 )
 
-const siteColumns = `id, key, name, display_name, status, moderation_mode, theme_color, default_locale, created_at, updated_at`
+const siteColumns = `id, key, name, display_name, status, moderation_mode, theme_color, default_locale,
+	enabled_kinds, element_annotations, preset_tags, created_at, updated_at`
+
+const siteColumnsQualified = `s.id, s.key, s.name, s.display_name, s.status, s.moderation_mode,
+	s.theme_color, s.default_locale, s.enabled_kinds, s.element_annotations, s.preset_tags,
+	s.created_at, s.updated_at`
 
 func scanSite(row interface{ Scan(...any) error }) (domain.Site, error) {
 	var (
-		s       domain.Site
-		created int64
-		updated int64
+		s        domain.Site
+		kindsRaw string
+		element  int
+		tagsRaw  string
+		created  int64
+		updated  int64
 	)
 	err := row.Scan(&s.ID, &s.Key, &s.Name, &s.DisplayName, &s.Status, &s.ModerationMode,
-		&s.ThemeColor, &s.DefaultLocale, &created, &updated)
+		&s.ThemeColor, &s.DefaultLocale, &kindsRaw, &element, &tagsRaw, &created, &updated)
 	if err != nil {
 		return domain.Site{}, err
+	}
+	if kindsRaw != "" {
+		if err := json.Unmarshal([]byte(kindsRaw), &s.EnabledKinds); err != nil {
+			return domain.Site{}, err
+		}
+	}
+	if len(s.EnabledKinds) == 0 {
+		s.EnabledKinds = domain.AllAnnotationKinds()
+	}
+	s.ElementAnnotations = element != 0
+	if tagsRaw != "" {
+		if err := json.Unmarshal([]byte(tagsRaw), &s.PresetTags); err != nil {
+			return domain.Site{}, err
+		}
+	}
+	if s.PresetTags == nil {
+		s.PresetTags = []string{}
 	}
 	s.CreatedAt = fromUnix(created)
 	s.UpdatedAt = fromUnix(updated)
 	return s, nil
+}
+
+func kindsJSON(kinds []domain.AnnotationKind) (string, error) {
+	if len(kinds) == 0 {
+		kinds = domain.AllAnnotationKinds()
+	}
+	raw, err := json.Marshal(kinds)
+	return string(raw), err
+}
+
+func tagsJSON(tags []string) (string, error) {
+	if tags == nil {
+		tags = []string{}
+	}
+	raw, err := json.Marshal(tags)
+	return string(raw), err
+}
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 func (s *Store) loadOrigins(ctx context.Context, siteID int64) ([]string, error) {
@@ -50,6 +99,14 @@ func (s *Store) CreateSite(ctx context.Context, site domain.Site) (domain.Site, 
 		site.CreatedAt = now
 	}
 	site.UpdatedAt = now
+	kinds, err := kindsJSON(site.EnabledKinds)
+	if err != nil {
+		return domain.Site{}, err
+	}
+	tags, err := tagsJSON(site.PresetTags)
+	if err != nil {
+		return domain.Site{}, err
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -58,10 +115,12 @@ func (s *Store) CreateSite(ctx context.Context, site domain.Site) (domain.Site, 
 	defer tx.Rollback()
 
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO sites (key, name, display_name, status, moderation_mode, theme_color, default_locale, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO sites (key, name, display_name, status, moderation_mode, theme_color, default_locale,
+			enabled_kinds, element_annotations, preset_tags, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		site.Key, site.Name, site.DisplayName, site.Status, site.ModerationMode,
-		site.ThemeColor, site.DefaultLocale, toUnix(site.CreatedAt), toUnix(site.UpdatedAt))
+		site.ThemeColor, site.DefaultLocale, kinds, boolInt(site.ElementAnnotations), tags,
+		toUnix(site.CreatedAt), toUnix(site.UpdatedAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.Site{}, domain.Conflict("site_conflict", "站点名称或 siteKey 已存在")
@@ -120,6 +179,14 @@ func (s *Store) SiteByKey(ctx context.Context, key string) (domain.Site, error) 
 
 func (s *Store) UpdateSite(ctx context.Context, site domain.Site) error {
 	site.UpdatedAt = time.Now()
+	kinds, err := kindsJSON(site.EnabledKinds)
+	if err != nil {
+		return err
+	}
+	tags, err := tagsJSON(site.PresetTags)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -128,10 +195,12 @@ func (s *Store) UpdateSite(ctx context.Context, site domain.Site) error {
 
 	res, err := tx.ExecContext(ctx, `
 		UPDATE sites SET name = ?, display_name = ?, status = ?, moderation_mode = ?,
-			theme_color = ?, default_locale = ?, updated_at = ?
+			theme_color = ?, default_locale = ?, enabled_kinds = ?, element_annotations = ?,
+			preset_tags = ?, updated_at = ?
 		WHERE id = ?`,
 		site.Name, site.DisplayName, site.Status, site.ModerationMode,
-		site.ThemeColor, site.DefaultLocale, toUnix(site.UpdatedAt), site.ID)
+		site.ThemeColor, site.DefaultLocale, kinds, boolInt(site.ElementAnnotations), tags,
+		toUnix(site.UpdatedAt), site.ID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.Conflict("site_conflict", "站点名称已存在")

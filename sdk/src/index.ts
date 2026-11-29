@@ -130,7 +130,7 @@ export class AnnotationInstance {
         onLogin: (id) => this.login(id),
         onDevLogin: () => void this.devLogin(),
         onLogout: () => void this.logout(),
-        onSubmit: (text, kind) => void this.submitAnnotation(text, kind),
+        onSubmit: (text, kind, tags) => void this.submitAnnotation(text, kind, tags),
         onCancelComposer: () => this.cancelComposer(),
         onReply: (id, text) => this.reply(id, text),
         onResolve: (a) => void this.resolve(a),
@@ -143,6 +143,7 @@ export class AnnotationInstance {
         onCancelRelocate: () => this.cancelRelocate(),
         onFilterChange: (filter) => void this.changeFilter(filter),
         onKindChange: (kind) => void this.changeKind(kind),
+        onTagChange: (tag) => void this.changeTag(tag),
         onSearchChange: (query) => this.changeSearch(query),
         onSortChange: (sort) => void this.changeSort(sort),
         onPrev: () => this.navigate(-1),
@@ -214,6 +215,7 @@ export class AnnotationInstance {
       lastSeenAt: this.readLastSeen(),
       unreadIds: new Set(),
       search: '',
+      tagFilter: '',
     })
     this.ui.setComposerDraftKey(this.draftKey())
     this.savedRange = null
@@ -337,6 +339,7 @@ export class AnnotationInstance {
         this.state.sort,
         this.state.search,
         this.state.kindFilter,
+        this.state.tagFilter,
       )
       if (seq !== this.loadSeq) return
       const annotations = reset
@@ -395,6 +398,13 @@ export class AnnotationInstance {
   private async changeKind(kind: KindFilter): Promise<void> {
     if (kind === this.state.kindFilter) return
     this.state = mergeState(this.state, { kindFilter: kind, activeId: null })
+    await this.loadList(true)
+  }
+
+  private async changeTag(tag: string): Promise<void> {
+    const next = tag.trim()
+    if (next === this.state.tagFilter) return
+    this.state = mergeState(this.state, { tagFilter: next, activeId: null })
     await this.loadList(true)
   }
 
@@ -639,7 +649,7 @@ export class AnnotationInstance {
     window.getSelection()?.removeAllRanges()
   }
 
-  private async submitAnnotation(text: string, kind: AnnotationKind): Promise<void> {
+  private async submitAnnotation(text: string, kind: AnnotationKind, tags: string[]): Promise<void> {
     if (!this.savedRange && !this.savedElement) return
     const msg = messages(this.state.locale)
     this.ui.setComposerPending(true)
@@ -659,6 +669,7 @@ export class AnnotationInstance {
         pageTitle: this.pageTitle,
         anchor,
         kind,
+        tags,
         content: text,
       })
       this.ui.clearComposerDraft()

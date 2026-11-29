@@ -384,6 +384,18 @@ textarea:focus-visible,
   color: var(--annot-muted);
 }
 
+.badge.tag {
+  background: rgba(107, 114, 128, 0.1);
+  color: var(--annot-muted);
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
 .pill {
   min-width: 20px;
   height: 20px;

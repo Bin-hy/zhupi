@@ -2,7 +2,15 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import type { CreateSiteInput, Site, UpdateSiteInput } from '../api/types'
+import type { AnnotationKind, CreateSiteInput, Site, UpdateSiteInput } from '../api/types'
+
+const KIND_OPTIONS: Array<{ value: AnnotationKind; label: string }> = [
+  { value: 'note', label: '批注' },
+  { value: 'question', label: '疑问' },
+  { value: 'suggestion', label: '建议' },
+  { value: 'correction', label: '纠正' },
+  { value: 'praise', label: '赞赏' },
+]
 
 const props = defineProps<{ modelValue: boolean; site?: Site | null }>()
 const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [] }>()
@@ -15,6 +23,9 @@ const form = reactive({
   themeColor: '#087f5b',
   defaultLocale: 'zh-CN',
   status: 'active' as 'active' | 'disabled',
+  enabledKinds: KIND_OPTIONS.map((item) => item.value) as AnnotationKind[],
+  elementAnnotations: true,
+  presetTags: [] as string[],
 })
 const saving = ref(false)
 
@@ -29,6 +40,11 @@ function reset(): void {
   form.themeColor = site?.themeColor || '#087f5b'
   form.defaultLocale = site?.defaultLocale || 'zh-CN'
   form.status = site?.status || 'active'
+  form.enabledKinds = site?.enabledKinds?.length
+    ? [...site.enabledKinds]
+    : KIND_OPTIONS.map((item) => item.value)
+  form.elementAnnotations = site ? site.elementAnnotations : true
+  form.presetTags = site?.presetTags ? [...site.presetTags] : []
 }
 
 watch(
@@ -68,6 +84,21 @@ async function submit(): Promise<void> {
       return
     }
   }
+  if (form.enabledKinds.length === 0) {
+    ElMessage.warning('至少启用一种批注类型')
+    return
+  }
+  const presetTags = [...new Set(form.presetTags.map((tag) => tag.trim()).filter(Boolean))]
+  for (const tag of presetTags) {
+    if ([...tag].length > 20) {
+      ElMessage.warning(`标签过长：${tag}`)
+      return
+    }
+  }
+  if (presetTags.length > 30) {
+    ElMessage.warning('预设标签最多 30 个')
+    return
+  }
 
   saving.value = true
   try {
@@ -79,6 +110,9 @@ async function submit(): Promise<void> {
         themeColor: form.themeColor,
         defaultLocale: form.defaultLocale.trim() || 'zh-CN',
         status: form.status,
+        enabledKinds: [...form.enabledKinds],
+        elementAnnotations: form.elementAnnotations,
+        presetTags,
       }
       await api.updateSite(props.site.id, input)
     } else {
@@ -89,6 +123,9 @@ async function submit(): Promise<void> {
         moderationMode: form.moderationMode,
         themeColor: form.themeColor,
         defaultLocale: form.defaultLocale.trim() || 'zh-CN',
+        enabledKinds: [...form.enabledKinds],
+        elementAnnotations: form.elementAnnotations,
+        presetTags,
       }
       await api.createSite(input)
     }
@@ -137,6 +174,27 @@ async function submit(): Promise<void> {
       </el-form-item>
       <el-form-item label="默认语言">
         <el-input v-model="form.defaultLocale" placeholder="zh-CN" />
+      </el-form-item>
+      <el-form-item label="批注类型">
+        <el-checkbox-group v-model="form.enabledKinds">
+          <el-checkbox v-for="item in KIND_OPTIONS" :key="item.value" :value="item.value">
+            {{ item.label }}
+          </el-checkbox>
+        </el-checkbox-group>
+      </el-form-item>
+      <el-form-item label="元素批注">
+        <el-switch v-model="form.elementAnnotations" />
+      </el-form-item>
+      <el-form-item label="预设标签">
+        <el-select
+          v-model="form.presetTags"
+          multiple
+          filterable
+          allow-create
+          default-first-option
+          placeholder="输入后回车添加，最多 30 个"
+          style="width: 100%"
+        />
       </el-form-item>
       <el-form-item v-if="editing" label="状态">
         <el-radio-group v-model="form.status">

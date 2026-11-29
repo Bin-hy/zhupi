@@ -124,13 +124,19 @@ https://blog.example.com
 - `css` 是相对批注根节点的路径，`fingerprint` 由标签、图片地址、alt 与可见文本计算；`src` / `alt` / `label` 是额外信号。
 - SDK 按多信号打分恢复目标（CSS +3、指纹 +4、src/alt 各 +2、label +1），低于 3 分视为 orphan，避免挂到相似元素上。
 - 站点在 `site-config` 的 `capabilities.anchorTypes` 中声明支持 `element`；旧服务端没有该字段时，SDK 只启用文字批注。
+- `capabilities.kinds` 是站点启用的批注类型；禁用类型的历史批注仍会展示，但不能再创建或更新为该类型。
+
+### 标签
+
+站点管理员可在站点设置中维护一组预设标签（每个 1–20 字，最多 30 个）。作者创建或编辑批注时最多选择 5 个预设标签，标签随批注一起返回；读者可按单个标签筛选列表。站点没有预设标签时不显示标签入口。预设被移除后，既有批注上的标签仍会展示，但不再出现在筛选选项中。
 
 ### 状态与可见性
 
 | 字段 | 取值 | 含义 |
 | --- | --- | --- |
 | `status` | `open` / `resolved` | 是否已解决；作者与管理员可切换 |
-| `kind` | `note` / `question` / `suggestion` / `correction` / `praise` | 批注语义类型，缺省 `note` |
+| `kind` | `note` / `question` / `suggestion` / `correction` / `praise` | 批注语义类型，缺省站点启用的第一个类型 |
+| `tags` | 预设标签数组 | 最多 5 个，每个 1–20 字 |
 | `moderation` | `pending` / `approved` / `rejected` | 审核状态；`post` 模式默认 `approved` |
 | `visibility` | `visible` / `hidden` / `deleted` | 对读者是否可见；删除为软删除 |
 

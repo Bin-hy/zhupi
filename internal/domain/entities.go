@@ -3,17 +3,20 @@ package domain
 import "time"
 
 type Site struct {
-	ID             int64          `json:"id"`
-	Key            string         `json:"key"`
-	Name           string         `json:"name"`
-	DisplayName    string         `json:"displayName"`
-	Status         SiteStatus     `json:"status"`
-	ModerationMode ModerationMode `json:"moderationMode"`
-	ThemeColor     string         `json:"themeColor"`
-	DefaultLocale  string         `json:"defaultLocale"`
-	Origins        []string       `json:"origins"`
-	CreatedAt      time.Time      `json:"createdAt"`
-	UpdatedAt      time.Time      `json:"updatedAt"`
+	ID                 int64            `json:"id"`
+	Key                string           `json:"key"`
+	Name               string           `json:"name"`
+	DisplayName        string           `json:"displayName"`
+	Status             SiteStatus       `json:"status"`
+	ModerationMode     ModerationMode   `json:"moderationMode"`
+	ThemeColor         string           `json:"themeColor"`
+	DefaultLocale      string           `json:"defaultLocale"`
+	EnabledKinds       []AnnotationKind `json:"enabledKinds"`
+	ElementAnnotations bool             `json:"elementAnnotations"`
+	PresetTags         []string         `json:"presetTags"`
+	Origins            []string         `json:"origins"`
+	CreatedAt          time.Time        `json:"createdAt"`
+	UpdatedAt          time.Time        `json:"updatedAt"`
 }
 
 type User struct {
@@ -121,6 +124,7 @@ type Annotation struct {
 	QuoteExact string           `json:"quoteExact"`
 	Section    string           `json:"section"`
 	Kind       AnnotationKind   `json:"kind"`
+	Tags       []string         `json:"tags"`
 	Status     AnnotationStatus `json:"status"`
 	Moderation ModerationStatus `json:"moderation"`
 	Visibility Visibility       `json:"visibility"`

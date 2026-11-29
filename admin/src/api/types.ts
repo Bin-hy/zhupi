@@ -16,6 +16,9 @@ export type Site = {
   moderationMode: 'post' | 'pre'
   themeColor: string
   defaultLocale: string
+  enabledKinds: AnnotationKind[]
+  elementAnnotations: boolean
+  presetTags: string[]
   origins: string[]
   createdAt: string
   updatedAt: string
@@ -78,6 +81,7 @@ export type Annotation = {
   quoteExact: string
   section?: string
   kind?: AnnotationKind
+  tags?: string[]
   status: 'open' | 'resolved'
   moderation: 'pending' | 'approved' | 'rejected'
   visibility: string
@@ -106,6 +110,7 @@ export type AnnotationBrief = {
   body?: string
   section?: string
   kind?: AnnotationKind
+  tags?: string[]
   status: 'open' | 'resolved'
   moderation: 'pending' | 'approved' | 'rejected'
   visibility: string
@@ -233,6 +238,9 @@ export type CreateSiteInput = {
   moderationMode: 'post' | 'pre'
   themeColor: string
   defaultLocale: string
+  enabledKinds?: AnnotationKind[]
+  elementAnnotations?: boolean
+  presetTags?: string[]
 }
 
 export type UpdateSiteInput = {
@@ -242,6 +250,9 @@ export type UpdateSiteInput = {
   themeColor?: string
   defaultLocale?: string
   status?: 'active' | 'disabled'
+  enabledKinds?: AnnotationKind[]
+  elementAnnotations?: boolean
+  presetTags?: string[]
 }
 
 export type ProviderInput = {

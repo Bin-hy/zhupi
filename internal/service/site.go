@@ -22,21 +22,27 @@ func NewSiteService(sites store.SiteRepo, allowMissingOrigin bool) *SiteService 
 }
 
 type CreateSiteInput struct {
-	Name           string
-	DisplayName    string
-	Origins        []string
-	ModerationMode domain.ModerationMode
-	ThemeColor     string
-	DefaultLocale  string
+	Name               string
+	DisplayName        string
+	Origins            []string
+	ModerationMode     domain.ModerationMode
+	ThemeColor         string
+	DefaultLocale      string
+	EnabledKinds       []domain.AnnotationKind
+	ElementAnnotations *bool
+	PresetTags         []string
 }
 
 type UpdateSiteInput struct {
-	DisplayName    string
-	Origins        []string
-	ModerationMode domain.ModerationMode
-	ThemeColor     string
-	DefaultLocale  string
-	Status         domain.SiteStatus
+	DisplayName        string
+	Origins            []string
+	ModerationMode     domain.ModerationMode
+	ThemeColor         string
+	DefaultLocale      string
+	Status             domain.SiteStatus
+	EnabledKinds       *[]domain.AnnotationKind
+	ElementAnnotations *bool
+	PresetTags         *[]string
 }
 
 func (s *SiteService) Resolve(ctx context.Context, siteKey, origin string) (domain.Site, error) {
@@ -125,15 +131,33 @@ func (s *SiteService) Create(ctx context.Context, in CreateSiteInput) (domain.Si
 	if locale == "" {
 		locale = "zh-CN"
 	}
+	kinds := domain.AllAnnotationKinds()
+	if in.EnabledKinds != nil {
+		kinds, err = normalizeSiteKinds(in.EnabledKinds)
+		if err != nil {
+			return domain.Site{}, err
+		}
+	}
+	element := true
+	if in.ElementAnnotations != nil {
+		element = *in.ElementAnnotations
+	}
+	tags, err := normalizePresetTags(in.PresetTags)
+	if err != nil {
+		return domain.Site{}, err
+	}
 	site := domain.Site{
-		Key:            key,
-		Name:           name,
-		DisplayName:    display,
-		Status:         domain.SiteActive,
-		ModerationMode: mode,
-		ThemeColor:     theme,
-		DefaultLocale:  locale,
-		Origins:        origins,
+		Key:                key,
+		Name:               name,
+		DisplayName:        display,
+		Status:             domain.SiteActive,
+		ModerationMode:     mode,
+		ThemeColor:         theme,
+		DefaultLocale:      locale,
+		EnabledKinds:       kinds,
+		ElementAnnotations: element,
+		PresetTags:         tags,
+		Origins:            origins,
 	}
 	return s.sites.CreateSite(ctx, site)
 }
@@ -167,6 +191,23 @@ func (s *SiteService) Update(ctx context.Context, siteID int64, in UpdateSiteInp
 	}
 	if strings.TrimSpace(in.DefaultLocale) != "" {
 		site.DefaultLocale = strings.TrimSpace(in.DefaultLocale)
+	}
+	if in.EnabledKinds != nil {
+		kinds, err := normalizeSiteKinds(*in.EnabledKinds)
+		if err != nil {
+			return domain.Site{}, err
+		}
+		site.EnabledKinds = kinds
+	}
+	if in.ElementAnnotations != nil {
+		site.ElementAnnotations = *in.ElementAnnotations
+	}
+	if in.PresetTags != nil {
+		tags, err := normalizePresetTags(*in.PresetTags)
+		if err != nil {
+			return domain.Site{}, err
+		}
+		site.PresetTags = tags
 	}
 	if in.Status != "" {
 		if !in.Status.Valid() {
@@ -204,6 +245,50 @@ func newSiteKey() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+func normalizeSiteKinds(raw []domain.AnnotationKind) ([]domain.AnnotationKind, error) {
+	seen := map[domain.AnnotationKind]bool{}
+	for _, item := range raw {
+		kind := domain.AnnotationKind(strings.ToLower(strings.TrimSpace(string(item))))
+		if !kind.Valid() {
+			return nil, domain.Invalid("validation_error", fmt.Sprintf("不支持的批注类型：%s", item))
+		}
+		seen[kind] = true
+	}
+	out := make([]domain.AnnotationKind, 0, len(seen))
+	for _, kind := range domain.AllAnnotationKinds() {
+		if seen[kind] {
+			out = append(out, kind)
+		}
+	}
+	if len(out) == 0 {
+		return nil, domain.Invalid("validation_error", "至少需要启用一种批注类型")
+	}
+	return out, nil
+}
+
+func normalizePresetTags(raw []string) ([]string, error) {
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, item := range raw {
+		tag := strings.TrimSpace(item)
+		if tag == "" {
+			continue
+		}
+		if !withinRunes(tag, 1, 20) {
+			return nil, domain.Invalid("validation_error", "标签需为 1–20 字")
+		}
+		if seen[tag] {
+			continue
+		}
+		seen[tag] = true
+		out = append(out, tag)
+	}
+	if len(out) > 30 {
+		return nil, domain.Invalid("validation_error", "预设标签最多 30 个")
+	}
+	return out, nil
 }
 
 func normalizeOrigins(raw []string) ([]string, error) {

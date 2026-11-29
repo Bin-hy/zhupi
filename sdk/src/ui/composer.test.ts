@@ -44,3 +44,46 @@ describe('Composer kind selector', () => {
     expect(composer.kind()).toBe('note')
   })
 })
+
+describe('Composer capabilities', () => {
+  it('restricts kinds to capabilities and defaults to the first enabled', () => {
+    const { root, composer } = setup()
+    composer.setKinds(['question', 'praise'])
+    composer.open('引用原文', messages('zh-CN'))
+
+    expect(composer.kind()).toBe('question')
+    expect(root.querySelector<HTMLElement>('[data-kind="note"]')!.hidden).toBe(true)
+    expect(root.querySelector<HTMLElement>('[data-kind="question"]')!.hidden).toBe(false)
+  })
+
+  it('selects up to five preset tags', () => {
+    const { root, composer } = setup()
+    composer.setTags(['a', 'b', 'c', 'd', 'e', 'f'])
+    composer.open('引用原文', messages('zh-CN'))
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tag]'))
+    expect(buttons).toHaveLength(6)
+
+    for (const btn of buttons.slice(0, 5)) btn.click()
+    expect(composer.tags()).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(buttons[5].disabled).toBe(true)
+    buttons[5].click()
+    expect(composer.tags()).toEqual(['a', 'b', 'c', 'd', 'e'])
+
+    buttons[0].click()
+    expect(composer.tags()).toEqual(['b', 'c', 'd', 'e'])
+  })
+
+  it('clears selected tags on reopen and hides the row without presets', () => {
+    const { root, composer } = setup()
+    composer.setTags(['a'])
+    composer.open('引用原文', messages('zh-CN'))
+    root.querySelector<HTMLButtonElement>('[data-tag="a"]')!.click()
+    expect(composer.tags()).toEqual(['a'])
+
+    composer.open('另一段原文', messages('zh-CN'))
+    expect(composer.tags()).toEqual([])
+
+    composer.setTags([])
+    expect(root.querySelector<HTMLElement>('.tag-row')!.hidden).toBe(true)
+  })
+})

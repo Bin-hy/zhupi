@@ -109,6 +109,10 @@ function kindTagType(row: RowLike): 'info' | 'primary' | 'warning' | 'danger' | 
   return kindTypes[kindOf(row)]
 }
 
+function tagsOf(row: { tags?: string[] }): string[] {
+  return Array.isArray(row.tags) ? row.tags : []
+}
+
 const statusTotals = computed<Record<Status, number>>(() => ({
   pending: counts.value.annotations.pending + counts.value.comments.pending,
   approved: counts.value.annotations.approved + counts.value.comments.approved,
@@ -551,6 +555,11 @@ onBeforeUnmount(() => {
                       effect="plain"
                       :type="kindTagType(row)"
                     >{{ kindLabel(row) }}</el-tag>
+                    <div v-if="tagsOf(row).length" class="tag-list">
+                      <el-tag v-for="tag in tagsOf(row)" :key="tag" size="small" effect="plain" type="info">
+                        {{ tag }}
+                      </el-tag>
+                    </div>
                     <blockquote class="quote">「{{ row.quoteExact }}」</blockquote>
                     <p class="body">{{ annotationBody(row) }}</p>
                     <div class="sub">
@@ -640,6 +649,17 @@ onBeforeUnmount(() => {
                       effect="plain"
                       :type="kindTagType(row.parent)"
                     >{{ kindLabel(row.parent) }}</el-tag>
+                    <div v-if="row.parent && tagsOf(row.parent).length" class="tag-list">
+                      <el-tag
+                        v-for="tag in tagsOf(row.parent)"
+                        :key="tag"
+                        size="small"
+                        effect="plain"
+                        type="info"
+                      >
+                        {{ tag }}
+                      </el-tag>
+                    </div>
                     <blockquote v-if="row.parent" class="quote">「{{ row.parent.quoteExact }}」</blockquote>
                     <p v-if="parentBody(row)" class="parent-body">
                       批注正文：{{ parentBody(row) }}
@@ -726,6 +746,11 @@ onBeforeUnmount(() => {
           <el-tag class="kind-tag" size="small" effect="plain" :type="kindTagType(contextAnnotation)">
             {{ kindLabel(contextAnnotation) }}
           </el-tag>
+          <div v-if="tagsOf(contextAnnotation).length" class="tag-list">
+            <el-tag v-for="tag in tagsOf(contextAnnotation)" :key="tag" size="small" effect="plain" type="info">
+              {{ tag }}
+            </el-tag>
+          </div>
           <div class="context-meta">
             <span>{{ contextAnnotation.pageTitle || contextAnnotation.pageKey }}</span>
             <span>· {{ contextAnnotation.author.name }}</span>
@@ -801,6 +826,12 @@ onBeforeUnmount(() => {
   padding: 2px 0;
 }
 .kind-tag {
+  margin-bottom: 4px;
+}
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   margin-bottom: 4px;
 }
 .quote {

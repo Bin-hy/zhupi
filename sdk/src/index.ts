@@ -615,11 +615,19 @@ export class AnnotationInstance {
       if (el) void this.applyElementRelocation(el)
       return
     }
+    if (this.relocateTargetId) return
 
     const selection = window.getSelection()
     if (selection && !selection.isCollapsed && selection.toString().trim()) return
     const el = elementFromTarget(event.target as Node | null, this.selectRoot)
-    if (!el) return
+    if (!el) {
+      if (this.savedElement) {
+        this.savedElement = null
+        this.selectedQuote = ''
+        this.ui.hideToolbar()
+      }
+      return
+    }
     this.savedRange = null
     this.savedElement = el
     const label = elementLabel(el) || messages(this.state.locale).elementBadge
@@ -757,6 +765,7 @@ export class AnnotationInstance {
   }
 
   private onAnnotate(): void {
+    if (this.relocateTargetId) return
     if (!this.state.user) {
       this.ui.openAccount()
       return

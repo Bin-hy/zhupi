@@ -203,10 +203,6 @@ export class AnnotationUI {
     return this.overlay.focus(id, scroll)
   }
 
-  clearElementActive(): void {
-    this.overlay.clearActive()
-  }
-
   showElementFocus(el: HTMLElement): void {
     this.elementFocus.show(el)
   }

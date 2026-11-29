@@ -117,6 +117,21 @@ describe('anchor', () => {
     expect(anchor.code?.lineEnd).toBe(3)
   })
 
+  it('does not count a trailing newline as an extra line', async () => {
+    document.body.innerHTML =
+      '<main><pre><code class="language-ts">const a = 1;\nconst b = 2;\n</code></pre></main>'
+    const root = document.querySelector('main') as HTMLElement
+    const codeText = (root.querySelector('code') as HTMLElement).firstChild as Text
+
+    const range = document.createRange()
+    range.setStart(codeText, 0)
+    range.setEnd(codeText, 'const a = 1;\n'.length)
+
+    const anchor = textAnchor(await describeSelection(range, root))
+    expect(anchor.code?.lineStart).toBe(1)
+    expect(anchor.code?.lineEnd).toBe(1)
+  })
+
   it('uses the block hash when the block index moves', async () => {
     document.body.innerHTML =
       '<main><pre>old</pre><pre><code class="language-ts">const a = 1;</code></pre></main>'

@@ -302,7 +302,7 @@ function matchesCss(scope: HTMLElement, el: Element, css: string): boolean {
 
 /**
  * 按 css / 指纹 / 图片属性 / 标签打分恢复元素。
- * 只有命中最少两个信号（≥3 分）才认为定位可靠，避免误挂到相似元素上。
+ * 取最高分且 ≥3 分；CSS 路径或指纹单独命中即可恢复，其余信号用于消歧。
  */
 export function resolveElement(scope: HTMLElement, selector: ElementSelector): HTMLElement | null {
   const tag = (selector.tag || '').trim().toLowerCase()
@@ -381,8 +381,11 @@ export async function describeSelection(range: Range, scope: HTMLElement): Promi
       blockHash: hashText(text),
     }
     if (anchor.position) {
+      const end = anchor.position.end
+      const endsAtLineStart = rawText.slice(0, end).endsWith('\n')
+      const lineEndOffset = endsAtLineStart ? Math.max(anchor.position.start, end - 1) : end
       code.lineStart = 1 + countNewlines(rawText.slice(0, anchor.position.start))
-      code.lineEnd = 1 + countNewlines(rawText.slice(0, anchor.position.end))
+      code.lineEnd = 1 + countNewlines(rawText.slice(0, lineEndOffset))
     }
     anchor.code = code
   }

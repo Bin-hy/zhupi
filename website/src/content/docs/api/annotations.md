@@ -166,7 +166,7 @@ Content-Type: application/json
 | `quote.prefix` / `suffix` | 各 0–500 字 |
 | `selector.label` | 元素锚点 1–200 字 |
 | `selector.css` / `selector.fingerprint` | 至少提供一个；CSS ≤ 1000 字符，指纹为十六进制 |
-| `selector.tag` | 1–32 字符，小写字母、数字或连字符 |
+| `selector.tag` | 0–32 字符；非空时只能是小写字母、数字或连字符 |
 | `selector.src` / `selector.alt` | 各 ≤ 1000 字符 |
 | `section` | 0–200 字 |
 

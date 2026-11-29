@@ -12,7 +12,7 @@ Self-hosted, embeddable text annotation and inline comments for any web page.
 
 [![文档](https://img.shields.io/badge/文档-zhupi.pages.dev-c92a2a?style=flat-square)](https://zhupi.pages.dev)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
-[![SDK](https://img.shields.io/badge/SDK-v0.2.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](sdk/package.json)
+[![SDK](https://img.shields.io/badge/SDK-v0.3.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](sdk/package.json)
 [![skills.sh](https://skills.sh/b/Bin-hy/zhupi)](https://skills.sh/Bin-hy/zhupi)
 [![Docker](https://img.shields.io/badge/GHCR-ghcr.io%2Fbin--hy%2Fzhupi-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/Bin-hy/zhupi/pkgs/container/zhupi)
 [![License](https://img.shields.io/badge/License-MIT-2f9e44?style=flat-square)](LICENSE)

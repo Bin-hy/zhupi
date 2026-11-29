@@ -114,6 +114,12 @@ try {
   await page.waitForSelector('pre mark.annot-mark', { timeout: 30000 })
   console.log('3) 刷新后代码高亮恢复')
 
+  await page.locator('figure').click({ position: { x: 40, y: 30 } })
+  await page.waitForSelector('.toolbar', { state: 'visible' })
+  await page.locator('h1').click()
+  await page.waitForSelector('.toolbar', { state: 'hidden' })
+  console.log('3d) 点击空白关闭元素工具条')
+
   await page.click('.fab')
   await page.waitForSelector('.drawer', { state: 'visible' })
   await page.keyboard.press('/')

@@ -116,10 +116,6 @@ export class ElementOverlay {
     return true
   }
 
-  clearActive(): void {
-    for (const frame of this.frames.values()) frame.box.classList.remove('is-active')
-  }
-
   private schedule = (): void => {
     if (this.disposed || this.raf) return
     this.raf = window.requestAnimationFrame(() => {
@@ -131,12 +127,8 @@ export class ElementOverlay {
   private layout(): void {
     const width = window.innerWidth
     const height = window.innerHeight
-    for (const frame of this.frames.values()) {
-      if (!frame.el.isConnected) {
-        frame.box.style.display = 'none'
-        frame.pin.style.display = 'none'
-        continue
-      }
+    const placements = Array.from(this.frames.values()).map((frame) => {
+      if (!frame.el.isConnected) return { frame, visible: false as const }
       const rect = frame.el.getBoundingClientRect()
       const outside =
         rect.width < 1 ||
@@ -145,19 +137,31 @@ export class ElementOverlay {
         rect.top > height ||
         rect.right < 0 ||
         rect.left > width
-      if (outside) {
+      if (outside) return { frame, visible: false as const }
+      return {
+        frame,
+        visible: true as const,
+        left: rect.left,
+        top: rect.top,
+        boxWidth: rect.width,
+        boxHeight: rect.height,
+        pinLeft: Math.min(Math.max(rect.right - 13, 8), width - 26),
+        pinTop: Math.min(Math.max(rect.top - 13, 8), height - 26),
+      }
+    })
+    for (const placement of placements) {
+      const { frame } = placement
+      if (!placement.visible) {
         frame.box.style.display = 'none'
         frame.pin.style.display = 'none'
         continue
       }
       frame.box.style.display = ''
       frame.pin.style.display = ''
-      frame.box.style.transform = `translate(${rect.left}px, ${rect.top}px)`
-      frame.box.style.width = `${rect.width}px`
-      frame.box.style.height = `${rect.height}px`
-      const pinLeft = Math.min(Math.max(rect.right - 13, 8), width - 26)
-      const pinTop = Math.min(Math.max(rect.top - 13, 8), height - 26)
-      frame.pin.style.transform = `translate(${pinLeft}px, ${pinTop}px)`
+      frame.box.style.transform = `translate(${placement.left}px, ${placement.top}px)`
+      frame.box.style.width = `${placement.boxWidth}px`
+      frame.box.style.height = `${placement.boxHeight}px`
+      frame.pin.style.transform = `translate(${placement.pinLeft}px, ${placement.pinTop}px)`
     }
   }
 

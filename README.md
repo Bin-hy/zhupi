@@ -138,6 +138,8 @@ make test    # Go + SDK 测试
 
 [MIT License](LICENSE) © 2026 Bin-hy
 
+贡献者名单见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+
 SDK 同时发布在 npm：[`zhupi-sdk`](https://www.npmjs.com/package/zhupi-sdk)。
 
 朱批的文本锚定与高亮能力使用了以下开源项目：

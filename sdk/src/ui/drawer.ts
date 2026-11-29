@@ -49,6 +49,7 @@ export class Drawer {
   private readonly searchInput: HTMLInputElement
   private readonly sortSelect: HTMLSelectElement
   private readonly kindSelect: HTMLSelectElement
+  private readonly tagSelect: HTMLSelectElement
   private readonly tabsEl: HTMLElement
   private readonly navEl: HTMLElement
   private readonly navPos: HTMLElement
@@ -82,6 +83,7 @@ export class Drawer {
             <option value="newest"></option>
           </select>
           <select class="sort-select kind-select" data-role="kind"></select>
+          <select class="sort-select kind-select tag-select" data-role="tag" hidden></select>
         </div>
         <div class="tabs" role="tablist"></div>
       </div>
@@ -95,7 +97,8 @@ export class Drawer {
     this.tools = this.el.querySelector('.drawer-tools')!
     this.searchInput = this.el.querySelector('.search-input')!
     this.sortSelect = this.el.querySelector('.sort-select')!
-    this.kindSelect = this.el.querySelector('.kind-select')!
+    this.kindSelect = this.el.querySelector('.kind-select[data-role="kind"]')!
+    this.tagSelect = this.el.querySelector('.kind-select[data-role="tag"]')!
     this.tabsEl = this.el.querySelector('.tabs')!
     this.navEl = this.el.querySelector('.drawer-nav')!
     this.navPos = this.el.querySelector('.nav-pos')!
@@ -126,11 +129,33 @@ export class Drawer {
     this.sortSelect.options[1].textContent = msg.sortNewest
     this.sortSelect.value = state.sort
     this.kindSelect.setAttribute('aria-label', msg.kindLabel)
+    const availableKinds = state.siteConfig?.capabilities?.kinds?.length
+      ? state.siteConfig.capabilities.kinds
+      : KINDS
     const kindOptions = [`<option value="all">${msg.kindAll}</option>`]
-      .concat(KINDS.map((kind) => `<option value="${kind}">${kindLabel(kind, msg)}</option>`))
+      .concat(availableKinds.map((kind) => `<option value="${kind}">${kindLabel(kind, msg)}</option>`))
       .join('')
     if (this.kindSelect.innerHTML !== kindOptions) this.kindSelect.innerHTML = kindOptions
-    this.kindSelect.value = state.kindFilter
+    this.kindSelect.value =
+      state.kindFilter === 'all' || availableKinds.includes(state.kindFilter)
+        ? state.kindFilter
+        : 'all'
+    const availableTags = state.siteConfig?.capabilities?.tags ?? []
+    this.tagSelect.setAttribute('aria-label', msg.tagLabel)
+    this.tagSelect.hidden = availableTags.length === 0
+    if (availableTags.length === 0) {
+      this.tagSelect.innerHTML = ''
+    } else {
+      const tagOptions = [`<option value="">${msg.tagAll}</option>`]
+        .concat(
+          availableTags.map(
+            (tag) => `<option value="${escapeAttr(tag)}">${escapeHtml(tag)}</option>`,
+          ),
+        )
+        .join('')
+      if (this.tagSelect.innerHTML !== tagOptions) this.tagSelect.innerHTML = tagOptions
+      this.tagSelect.value = availableTags.includes(state.tagFilter) ? state.tagFilter : ''
+    }
 
     this.tabsEl.innerHTML = FILTERS.map((filter) => {
       const label =
@@ -233,6 +258,11 @@ export class Drawer {
     const canManage = !!user && (user.isSuperadmin || user.id === a.author.id)
     const kind = kindOf(a.kind)
     const code = isTextAnchor(a.anchor) ? a.anchor.code : undefined
+    const tags = a.tags?.length
+      ? `<div class="tag-list">${a.tags
+          .map((tag) => `<span class="badge tag">${escapeHtml(tag)}</span>`)
+          .join('')}</div>`
+      : ''
     const copyAction = `<button class="btn" data-action="copy-quote-text" data-id="${a.id}" type="button">${code ? msg.copyCode : msg.copyQuote}</button>`
     const badges = [
       `<span class="badge kind kind-${kind}">${kindLabel(kind, msg)}</span>`,
@@ -286,6 +316,7 @@ export class Drawer {
         ${badges}
       </div>
       <blockquote class="quote" data-action="focus" data-id="${a.id}" title="${escapeAttr(msg.jumpToText)}">${code ? `<span class="code-meta">${escapeHtml(codeLabel(code, msg))}</span>` : ''}<span class="quote-text">${escapeHtml(a.quoteExact)}</span></blockquote>
+      ${tags}
       ${hint}
       ${comments}
       ${

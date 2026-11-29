@@ -44,7 +44,8 @@ zhupi admin site create --name blog --origin https://your.site
 
 - 代码块：可选中同一 `<pre>` 内的行区间批注，引用区展示语言与行号，并可一键复制代码片段；
 - 元素：点击图片、图注、表格、代码块、Mermaid/KaTeX 块可整体批注，编号图钉随滚动重排；
-- 类型：批注 / 疑问 / 建议 / 纠正 / 赞赏，不同类型使用不同颜色，抽屉支持按类型筛选；
+- 类型：批注 / 疑问 / 建议 / 纠正 / 赞赏，不同类型使用不同颜色，抽屉支持按类型筛选；编辑器只展示站点启用的类型；
+- 标签：站点预设标签最多选 5 个，抽屉按单个标签筛选；站点未配置预设标签时不显示标签入口；
 - 搜索：服务端按引用、正文、页面、作者与评论内容匹配，输入后自动刷新；
 - 排序：文档顺序 / 最新发布，偏好按站点保存在 `localStorage`；
 - 未读：抽屉关闭时悬浮按钮显示红点，打开后按页面记录已读时间；
@@ -68,7 +69,7 @@ zhupi admin site create --name blog --origin https://your.site
 | `devLogin` | `boolean` | 仅本地开发使用 |
 | `on` | `Partial<Record<EventName, handler>>` | 初始化时注册事件 |
 
-元素批注、类型筛选等能力由服务端 `site-config` 返回的 `capabilities` 决定。服务端未返回 `anchorTypes: ["text", "element"]` 时，SDK 自动退回纯文字批注。
+元素批注、类型筛选、预设标签等能力由服务端 `site-config` 返回的 `capabilities` 决定。服务端未返回 `anchorTypes: ["text", "element"]` 时，SDK 自动退回纯文字批注；未返回 `kinds` 时展示全部类型；未返回 `tags` 时不显示标签入口。
 
 ## 实例方法
 

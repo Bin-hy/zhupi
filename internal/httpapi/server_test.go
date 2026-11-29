@@ -1152,3 +1152,277 @@ func TestPageTotal(t *testing.T) {
 		t.Fatalf("after delete total = %d", total)
 	}
 }
+
+func TestSiteAnnotationSettingsAndTags(t *testing.T) {
+	e := newTestEnv(t)
+	site := e.site(t, "cfg", "http://cfg.test", domain.ModerationPost)
+	origin := "http://cfg.test"
+	devToken, aliceID := e.loginUser(t, "alice")
+	_ = e.store.SetUserSuperadmin(context.Background(), aliceID, true)
+	alice := e.localize(t, devToken)
+
+	type capabilities struct {
+		AnchorTypes []string `json:"anchorTypes"`
+		Kinds       []string `json:"kinds"`
+		Tags        []string `json:"tags"`
+	}
+	type siteConfigView struct {
+		Capabilities capabilities `json:"capabilities"`
+	}
+	readConfig := func() siteConfigView {
+		t.Helper()
+		resp, body := e.do(t, http.MethodGet, "/api/v1/site-config", "", site.Key, origin, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("site config: %d %s", resp.StatusCode, body)
+		}
+		var out siteConfigView
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatalf("decode site config: %v", err)
+		}
+		return out
+	}
+	textAnchor := map[string]any{
+		"quote": map[string]any{"type": "TextQuoteSelector", "exact": "引用原文", "prefix": "", "suffix": ""},
+	}
+	elementAnchor := map[string]any{
+		"type": "element",
+		"selector": map[string]any{
+			"css": "main > figure", "tag": "figure", "fingerprint": "8f3c2a1d", "label": "图",
+		},
+	}
+
+	cfg := readConfig()
+	if len(cfg.Capabilities.Kinds) != 5 || len(cfg.Capabilities.AnchorTypes) != 2 || len(cfg.Capabilities.Tags) != 0 {
+		t.Fatalf("default capabilities = %+v", cfg.Capabilities)
+	}
+
+	resp, body := e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, map[string]any{
+		"pageKey": "/doc", "anchor": elementAnchor, "content": "先创建的元素批注",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create element annotation before disabling: %d %s", resp.StatusCode, body)
+	}
+	var elementCreated domain.Annotation
+	_ = json.Unmarshal(body, &elementCreated)
+
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", map[string]any{
+		"enabledKinds":       []string{"question", "note"},
+		"elementAnnotations": false,
+		"presetTags":         []string{"bug", "教程"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update site settings: %d %s", resp.StatusCode, body)
+	}
+	cfg = readConfig()
+	if len(cfg.Capabilities.Kinds) != 2 || cfg.Capabilities.Kinds[0] != "note" || cfg.Capabilities.Kinds[1] != "question" {
+		t.Fatalf("enabled kinds = %+v", cfg.Capabilities.Kinds)
+	}
+	if len(cfg.Capabilities.AnchorTypes) != 1 || cfg.Capabilities.AnchorTypes[0] != "text" {
+		t.Fatalf("anchor types = %+v", cfg.Capabilities.AnchorTypes)
+	}
+	if len(cfg.Capabilities.Tags) != 2 || cfg.Capabilities.Tags[0] != "bug" {
+		t.Fatalf("preset tags = %+v", cfg.Capabilities.Tags)
+	}
+
+	for name, payload := range map[string]map[string]any{
+		"empty kinds":  {"enabledKinds": []string{}},
+		"invalid kind": {"enabledKinds": []string{"bogus"}},
+		"overlong tag": {"presetTags": []string{"123456789012345678901"}},
+	} {
+		resp, body := e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", payload)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", name, resp.StatusCode, body)
+		}
+	}
+	tooManyTags := make([]string, 0, 31)
+	for i := 0; i < 31; i++ {
+		tooManyTags = append(tooManyTags, "t"+itoa(int64(i)))
+	}
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", map[string]any{
+		"presetTags": tooManyTags,
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("too many presets = %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", map[string]any{
+		"presetTags": []string{"bug", "bug", "教程"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("dedupe preset tags: %d %s", resp.StatusCode, body)
+	}
+	cfg = readConfig()
+	if len(cfg.Capabilities.Tags) != 2 {
+		t.Fatalf("deduped tags = %+v", cfg.Capabilities.Tags)
+	}
+
+	resp, body = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, map[string]any{
+		"pageKey": "/doc", "kind": "question", "tags": []string{"bug"}, "anchor": textAnchor, "content": "带标签",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create tagged annotation: %d %s", resp.StatusCode, body)
+	}
+	var tagged domain.Annotation
+	_ = json.Unmarshal(body, &tagged)
+	if tagged.Kind != domain.KindQuestion || len(tagged.Tags) != 1 || tagged.Tags[0] != "bug" {
+		t.Fatalf("tagged annotation = %+v", tagged)
+	}
+	resp, body = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, map[string]any{
+		"pageKey": "/doc", "anchor": textAnchor, "content": "无标签",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create untagged annotation: %d %s", resp.StatusCode, body)
+	}
+	var untagged domain.Annotation
+	_ = json.Unmarshal(body, &untagged)
+	if untagged.Tags == nil || len(untagged.Tags) != 0 {
+		t.Fatalf("untagged tags = %+v", untagged.Tags)
+	}
+	resp, body = e.do(t, http.MethodGet, "/api/v1/admin/sites/"+itoa(site.ID)+"/queue?status=approved", alice, "", "", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("moderation queue: %d %s", resp.StatusCode, body)
+	}
+	var queue struct {
+		Annotations []domain.Annotation `json:"annotations"`
+	}
+	_ = json.Unmarshal(body, &queue)
+	found := false
+	for _, item := range queue.Annotations {
+		if item.ID == tagged.ID {
+			found = len(item.Tags) == 1 && item.Tags[0] == "bug"
+		}
+	}
+	if !found {
+		t.Fatalf("moderation queue missing tags: %+v", queue.Annotations)
+	}
+
+	for name, reqBody := range map[string]map[string]any{
+		"disabled kind": map[string]any{
+			"pageKey": "/doc", "kind": "suggestion", "anchor": textAnchor, "content": "禁用类型",
+		},
+		"element disabled": map[string]any{
+			"pageKey": "/doc", "anchor": elementAnchor, "content": "元素批注",
+		},
+		"unknown tag": map[string]any{
+			"pageKey": "/doc", "tags": []string{"nope"}, "anchor": textAnchor, "content": "未知标签",
+		},
+		"duplicate tag": map[string]any{
+			"pageKey": "/doc", "tags": []string{"bug", "bug"}, "anchor": textAnchor, "content": "重复标签",
+		},
+	} {
+		resp, body := e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, reqBody)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", name, resp.StatusCode, body)
+		}
+	}
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(tagged.ID), alice, site.Key, origin, map[string]any{
+		"anchor": elementAnchor,
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("patch element while disabled = %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", map[string]any{
+		"presetTags": []string{"bug", "教程", "a1", "a2", "a3", "a4"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update preset tags: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, map[string]any{
+		"pageKey": "/doc", "tags": []string{"bug", "教程", "a1", "a2", "a3", "a4"}, "anchor": textAnchor, "content": "标签过多",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("too many tags = %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.do(t, http.MethodPost, "/api/v1/annotations", alice, site.Key, origin, map[string]any{
+		"pageKey": "/doc", "kind": "note", "tags": []string{"教程"}, "anchor": textAnchor, "content": "第二条",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create second annotation: %d %s", resp.StatusCode, body)
+	}
+
+	listByTag := func(query string) (int, []domain.Annotation) {
+		t.Helper()
+		resp, body := e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc"+query, "", site.Key, origin, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("list %q: %d %s", query, resp.StatusCode, body)
+		}
+		var out struct {
+			Annotations []domain.Annotation `json:"annotations"`
+		}
+		_ = json.Unmarshal(body, &out)
+		return resp.StatusCode, out.Annotations
+	}
+	if _, list := listByTag("&tag=bug"); len(list) != 1 || list[0].ID != tagged.ID {
+		t.Fatalf("tag=bug list = %+v", list)
+	}
+	if _, list := listByTag("&tag=nope"); len(list) != 0 {
+		t.Fatalf("unknown tag list = %+v", list)
+	}
+	if _, list := listByTag("&tag=bug&kind=note"); len(list) != 0 {
+		t.Fatalf("tag+kind list = %+v", list)
+	}
+	if _, list := listByTag("&tag=bug&kind=question"); len(list) != 1 {
+		t.Fatalf("tag+question list = %+v", list)
+	}
+	resp, _ = e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc&tag=123456789012345678901", "", site.Key, origin, nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("long tag = %d", resp.StatusCode)
+	}
+
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(tagged.ID), alice, site.Key, origin, map[string]any{
+		"tags": []string{"教程"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch tags: %d %s", resp.StatusCode, body)
+	}
+	var patched domain.Annotation
+	_ = json.Unmarshal(body, &patched)
+	if len(patched.Tags) != 1 || patched.Tags[0] != "教程" {
+		t.Fatalf("patched tags = %+v", patched.Tags)
+	}
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(tagged.ID), alice, site.Key, origin, map[string]any{
+		"tags": []string{},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear tags: %d %s", resp.StatusCode, body)
+	}
+	_ = json.Unmarshal(body, &patched)
+	if len(patched.Tags) != 0 {
+		t.Fatalf("cleared tags = %+v", patched.Tags)
+	}
+	resp, _ = e.do(t, http.MethodPatch, "/api/v1/annotations/"+itoa(tagged.ID), alice, site.Key, origin, map[string]any{
+		"kind": "suggestion",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("patch disabled kind = %d", resp.StatusCode)
+	}
+
+	resp, body = e.do(t, http.MethodPatch, "/api/v1/admin/sites/"+itoa(site.ID), alice, "", "", map[string]any{
+		"enabledKinds": []string{"note"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable question kind: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.do(t, http.MethodGet, "/api/v1/annotations?page=%2Fdoc", "", site.Key, origin, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list after disabling: %d %s", resp.StatusCode, body)
+	}
+	var history struct {
+		Annotations []domain.Annotation `json:"annotations"`
+	}
+	_ = json.Unmarshal(body, &history)
+	keptElement, keptKind := false, false
+	for _, item := range history.Annotations {
+		if item.ID == elementCreated.ID {
+			keptElement = true
+		}
+		if item.ID == tagged.ID && item.Kind == domain.KindQuestion {
+			keptKind = true
+		}
+	}
+	if !keptElement || !keptKind {
+		t.Fatalf("history after disabling = %+v", history.Annotations)
+	}
+}

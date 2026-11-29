@@ -17,7 +17,7 @@ export type UIHandlers = {
   onLogin: (providerId: number) => void
   onDevLogin: () => void
   onLogout: () => void
-  onSubmit: (text: string, kind: AnnotationKind) => void
+  onSubmit: (text: string, kind: AnnotationKind, tags: string[]) => void
   onCancelComposer: () => void
   onReply: (id: number, text: string) => Promise<boolean> | boolean | void
   onResolve: (annotation: Annotation) => void
@@ -30,6 +30,7 @@ export type UIHandlers = {
   onCancelRelocate: () => void
   onFilterChange: (filter: Filter) => void
   onKindChange: (kind: KindFilter) => void
+  onTagChange: (tag: string) => void
   onSearchChange: (query: string) => void
   onSortChange: (sort: SortMode) => void
   onPrev: () => void
@@ -73,6 +74,7 @@ export class AnnotationUI {
   private elementTargets = new Map<number, HTMLElement>()
   private elementList: Annotation[] = []
   private state: SDKState | null = null
+  private capabilitiesSig = ''
   private msg: Messages
   private drawerTrapActive = false
 
@@ -101,7 +103,7 @@ export class AnnotationUI {
     this.toolbar = new Toolbar(this.host.root)
     this.overlay = new ElementOverlay(this.host.root, (id) => this.handlers.onFocus(id))
     this.composer = new Composer(this.host.root, () =>
-      this.handlers.onSubmit(this.composer.value(), this.composer.kind()),
+      this.handlers.onSubmit(this.composer.value(), this.composer.kind(), this.composer.tags()),
     )
     this.drawer = new Drawer(this.host.root)
     this.confirmDialog = new ConfirmDialog(this.host.root)
@@ -130,6 +132,15 @@ export class AnnotationUI {
 
   setState(state: SDKState): void {
     this.state = state
+    const capabilities = state.siteConfig?.capabilities
+    const kinds = capabilities?.kinds?.length ? capabilities.kinds : undefined
+    const tags = capabilities?.tags ?? []
+    const sig = JSON.stringify([kinds ?? null, tags])
+    if (sig !== this.capabilitiesSig) {
+      this.capabilitiesSig = sig
+      this.composer.setKinds(kinds)
+      this.composer.setTags(tags)
+    }
     this.fabCount.textContent = state.annotations.length ? String(state.annotations.length) : ''
     this.fabCount.hidden = state.annotations.length === 0
     this.fab.dataset.unread = !state.drawerOpen && state.unreadIds.size > 0 ? '1' : '0'
@@ -369,7 +380,7 @@ export class AnnotationUI {
         this.toolbar.hide()
         break
       case 'publish':
-        this.handlers.onSubmit(this.composer.value(), this.composer.kind())
+        this.handlers.onSubmit(this.composer.value(), this.composer.kind(), this.composer.tags())
         break
       case 'cancel':
         this.handlers.onCancelComposer()
@@ -504,6 +515,10 @@ export class AnnotationUI {
     }
     if (target instanceof HTMLSelectElement && target.dataset.role === 'kind') {
       this.handlers.onKindChange(target.value as KindFilter)
+      return
+    }
+    if (target instanceof HTMLSelectElement && target.dataset.role === 'tag') {
+      this.handlers.onTagChange(target.value)
     }
   }
 

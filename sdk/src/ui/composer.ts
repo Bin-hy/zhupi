@@ -14,7 +14,13 @@ export class Composer {
   private readonly countEl: HTMLElement
   private readonly hintEl: HTMLElement
   private readonly kindRow: HTMLElement
+  private readonly tagRow: HTMLElement
   private readonly kindButtons: HTMLButtonElement[] = []
+  private readonly kindButtonsByKind = new Map<AnnotationKind, HTMLButtonElement>()
+  private availableKinds: AnnotationKind[] = [...KINDS]
+  private availableTags: string[] = []
+  private tagButtons: HTMLButtonElement[] = []
+  private selectedTags = new Set<string>()
   private currentKind: AnnotationKind = 'note'
   private publishing = false
   private msg: Messages | null = null
@@ -33,6 +39,7 @@ export class Composer {
       </div>
       <blockquote class="quote"></blockquote>
       <div class="kind-row" role="radiogroup"></div>
+      <div class="kind-row tag-row" role="group" hidden></div>
       <textarea rows="4" maxlength="4000"></textarea>
       <div class="row count-row"><span class="composer-hint"></span><span class="count"></span></div>
       <div class="row end">
@@ -51,6 +58,7 @@ export class Composer {
     this.countEl = this.el.querySelector('.count')!
     this.hintEl = this.el.querySelector('.composer-hint')!
     this.kindRow = this.el.querySelector('.kind-row')!
+    this.tagRow = this.el.querySelector('.tag-row')!
 
     for (const kind of KINDS) {
       const btn = document.createElement('button')
@@ -61,15 +69,16 @@ export class Composer {
       btn.addEventListener('click', () => this.setKind(kind))
       this.kindRow.appendChild(btn)
       this.kindButtons.push(btn)
+      this.kindButtonsByKind.set(kind, btn)
     }
     this.kindRow.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
       event.preventDefault()
-      const index = KINDS.indexOf(this.currentKind)
+      const index = this.availableKinds.indexOf(this.currentKind)
       const delta = event.key === 'ArrowRight' ? 1 : -1
-      const next = KINDS[(index + delta + KINDS.length) % KINDS.length]
+      const next = this.availableKinds[(index + delta + this.availableKinds.length) % this.availableKinds.length]
       this.setKind(next)
-      this.kindButtons[KINDS.indexOf(next)]?.focus()
+      this.kindButtonsByKind.get(next)?.focus()
     })
     this.setKind('note')
 
@@ -105,6 +114,11 @@ export class Composer {
       btn.textContent = labels[kind] || labels.note
       btn.setAttribute('aria-label', labels[kind] || labels.note)
     }
+    this.tagRow.setAttribute('aria-label', msg.tagLabel)
+    this.tagRow.title = msg.tagLimit
+    for (const btn of this.tagButtons) {
+      btn.setAttribute('aria-label', `${msg.tagLabel}: ${btn.dataset.tag || ''}`)
+    }
   }
 
   setDraftKey(key: string): void {
@@ -115,7 +129,9 @@ export class Composer {
     this.setMessages(msg)
     this.quoteEl.textContent = quote
     this.textarea.value = this.loadDraft()
-    this.setKind('note')
+    this.selectedTags.clear()
+    this.syncTagButtons()
+    this.setKind(this.availableKinds[0] ?? 'note')
     this.updateCount()
     this.setError('')
     this.setPending(false)
@@ -145,8 +161,53 @@ export class Composer {
     return this.currentKind
   }
 
+  tags(): string[] {
+    return this.availableTags.filter((tag) => this.selectedTags.has(tag))
+  }
+
+  setKinds(kinds?: AnnotationKind[]): void {
+    const next = (kinds?.length ? kinds : KINDS).filter((kind) => KINDS.includes(kind))
+    this.availableKinds = next.length ? next : [...KINDS]
+    for (const [kind, btn] of this.kindButtonsByKind) {
+      const enabled = this.availableKinds.includes(kind)
+      btn.hidden = !enabled
+      btn.disabled = this.publishing || !enabled
+    }
+    if (!this.availableKinds.includes(this.currentKind)) {
+      this.setKind(this.availableKinds[0])
+    } else {
+      this.setKind(this.currentKind)
+    }
+  }
+
+  setTags(tags: string[]): void {
+    const next = Array.from(new Set(tags.map((tag) => tag.trim()).filter(Boolean)))
+    this.availableTags = next
+    for (const btn of this.tagButtons) btn.remove()
+    this.tagButtons = []
+    this.selectedTags = new Set([...this.selectedTags].filter((tag) => next.includes(tag)))
+    if (next.length === 0) {
+      this.tagRow.hidden = true
+      return
+    }
+    this.tagRow.hidden = false
+    for (const tag of next) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'kind-btn tag-btn'
+      btn.dataset.tag = tag
+      btn.textContent = tag
+      btn.setAttribute('aria-pressed', 'false')
+      if (this.msg) btn.setAttribute('aria-label', `${this.msg.tagLabel}: ${tag}`)
+      btn.addEventListener('click', () => this.toggleTag(tag))
+      this.tagRow.appendChild(btn)
+      this.tagButtons.push(btn)
+    }
+    this.syncTagButtons()
+  }
+
   setKind(kind: AnnotationKind): void {
-    this.currentKind = KINDS.includes(kind) ? kind : 'note'
+    this.currentKind = this.availableKinds.includes(kind) ? kind : this.availableKinds[0] ?? 'note'
     for (const btn of this.kindButtons) {
       const active = btn.dataset.kind === this.currentKind
       btn.classList.toggle('active', active)
@@ -155,11 +216,35 @@ export class Composer {
     }
   }
 
+  private toggleTag(tag: string): void {
+    if (this.publishing) return
+    if (this.selectedTags.has(tag)) {
+      this.selectedTags.delete(tag)
+    } else {
+      if (this.selectedTags.size >= 5) return
+      this.selectedTags.add(tag)
+    }
+    this.syncTagButtons()
+  }
+
+  private syncTagButtons(): void {
+    for (const btn of this.tagButtons) {
+      const tag = btn.dataset.tag || ''
+      const active = this.selectedTags.has(tag)
+      btn.classList.toggle('active', active)
+      btn.setAttribute('aria-pressed', String(active))
+      btn.disabled = this.publishing || (!active && this.selectedTags.size >= 5)
+    }
+  }
+
   setPending(pending: boolean): void {
     this.publishing = pending
     this.publishBtn.disabled = pending
     this.textarea.disabled = pending
-    for (const btn of this.kindButtons) btn.disabled = pending
+    for (const [kind, btn] of this.kindButtonsByKind) {
+      btn.disabled = pending || !this.availableKinds.includes(kind)
+    }
+    this.syncTagButtons()
     this.publishBtn.textContent = pending
       ? this.msg?.publishing ?? '…'
       : this.msg?.publish ?? '✓'

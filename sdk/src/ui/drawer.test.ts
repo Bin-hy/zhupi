@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Anchor, Annotation } from '../events'
+import type { Anchor, Annotation, SiteConfig } from '../events'
 import { messages } from '../i18n'
 import { initialState, mergeState } from '../state'
 import { Drawer } from './drawer'
 
-function annotation(id: number, anchor: Anchor, quoteExact: string): Annotation {
+function annotation(id: number, anchor: Anchor, quoteExact: string, tags?: string[]): Annotation {
   return {
     id,
     pageKey: '/doc',
@@ -13,6 +13,7 @@ function annotation(id: number, anchor: Anchor, quoteExact: string): Annotation 
     quoteExact,
     section: '',
     kind: 'note',
+    tags,
     status: 'open',
     moderation: 'approved',
     visibility: 'visible',
@@ -76,6 +77,94 @@ describe('Drawer copy actions', () => {
       expect(copies).toHaveLength(1)
       expect(copies[0].textContent).toBe(msg.copyQuote)
     }
+
+    drawer.destroy()
+  })
+})
+
+describe('Drawer tags and capabilities', () => {
+  it('shows tags and limits kind/tag filters to site capabilities', () => {
+    const root = document.createElement('div').attachShadow({ mode: 'open' })
+    const drawer = new Drawer(root)
+    const msg = messages('zh-CN')
+    const siteConfig: SiteConfig = {
+      siteKey: 'demo',
+      displayName: 'Demo',
+      themeColor: '#087f5b',
+      locale: 'zh-CN',
+      moderationMode: 'post',
+      providers: [],
+      capabilities: { kinds: ['note', 'question'], tags: ['bug', '教程'] },
+    }
+    const state = mergeState(initialState(), {
+      siteConfig,
+      annotations: [
+        annotation(1, textAnchor, '引用原文', ['bug']),
+        annotation(2, textAnchor, '另一段', ['教程']),
+      ],
+      total: 2,
+      counts: { all: 2, mine: 0, resolved: 0, pending: 0 },
+    })
+
+    drawer.render(state, msg, false)
+
+    const tags = root.querySelectorAll('.card[data-card="1"] .badge.tag')
+    expect(tags).toHaveLength(1)
+    expect(tags[0].textContent).toBe('bug')
+
+    const kindSelect = root.querySelector<HTMLSelectElement>('[data-role="kind"]')!
+    expect(Array.from(kindSelect.options).map((option) => option.value)).toEqual([
+      'all',
+      'note',
+      'question',
+    ])
+    const tagSelect = root.querySelector<HTMLSelectElement>('[data-role="tag"]')!
+    expect(tagSelect.hidden).toBe(false)
+    expect(Array.from(tagSelect.options).map((option) => option.value)).toEqual([
+      '',
+      'bug',
+      '教程',
+    ])
+
+    drawer.render(
+      mergeState(state, { kindFilter: 'question', tagFilter: 'bug' }),
+      msg,
+      false,
+    )
+    expect(kindSelect.value).toBe('question')
+    expect(tagSelect.value).toBe('bug')
+
+    drawer.destroy()
+  })
+
+  it('keeps removed preset tags visible but not filterable and escapes tag text', () => {
+    const root = document.createElement('div').attachShadow({ mode: 'open' })
+    const drawer = new Drawer(root)
+    const msg = messages('zh-CN')
+    const siteConfig: SiteConfig = {
+      siteKey: 'demo',
+      displayName: 'Demo',
+      themeColor: '#087f5b',
+      locale: 'zh-CN',
+      moderationMode: 'post',
+      providers: [],
+      capabilities: { tags: ['bug'] },
+    }
+    const state = mergeState(initialState(), {
+      siteConfig,
+      annotations: [annotation(1, textAnchor, '引用原文', ['legacy', '<b>x</b>'])],
+      total: 1,
+      counts: { all: 1, mine: 0, resolved: 0, pending: 0 },
+    })
+
+    drawer.render(state, msg, false)
+
+    const badges = root.querySelectorAll('.card[data-card="1"] .badge.tag')
+    expect(Array.from(badges).map((item) => item.textContent)).toEqual(['legacy', '<b>x</b>'])
+    expect(badges[1].querySelector('b')).toBeNull()
+
+    const tagSelect = root.querySelector<HTMLSelectElement>('[data-role="tag"]')!
+    expect(Array.from(tagSelect.options).map((option) => option.value)).toEqual(['', 'bug'])
 
     drawer.destroy()
   })

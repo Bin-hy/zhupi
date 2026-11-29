@@ -75,6 +75,11 @@ func (k AnnotationKind) Valid() bool {
 	return k == KindNote || k == KindQuestion || k == KindSuggestion || k == KindCorrection || k == KindPraise
 }
 
+// AllAnnotationKinds 返回规范顺序的全部批注类型。
+func AllAnnotationKinds() []AnnotationKind {
+	return []AnnotationKind{KindNote, KindQuestion, KindSuggestion, KindCorrection, KindPraise}
+}
+
 type ModerationStatus string
 
 const (

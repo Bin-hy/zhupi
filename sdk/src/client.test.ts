@@ -64,7 +64,7 @@ describe('AnnotationClient extensions', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
     const client = new AnnotationClient('http://api.test', 'site-key')
-    const result = await client.listAnnotations('/a b', 'resolved', 10, 20, 'newest', '引用 & 正文', 'question')
+    const result = await client.listAnnotations('/a b', 'resolved', 10, 20, 'newest', '引用 & 正文', 'question', 'bug')
     expect(result.total).toBe(5)
     const [url] = fetchMock.mock.calls[0]
     expect(url).toContain('page=%2Fa%20b')
@@ -73,6 +73,7 @@ describe('AnnotationClient extensions', () => {
     expect(url).toContain('limit=20')
     expect(url).toContain('sort=newest')
     expect(url).toContain('kind=question')
+    expect(url).toContain('tag=bug')
     expect(url).toContain(`q=${encodeURIComponent('引用 & 正文')}`)
   })
 

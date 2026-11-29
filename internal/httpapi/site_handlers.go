@@ -63,6 +63,18 @@ func (s *Server) handleSiteConfig(w http.ResponseWriter, r *http.Request) {
 	for _, p := range list {
 		providers = append(providers, authProviderView{ID: p.ID, Type: "oidc", Name: p.Name, Issuer: p.Issuer})
 	}
+	kinds := site.EnabledKinds
+	if len(kinds) == 0 {
+		kinds = domain.AllAnnotationKinds()
+	}
+	anchorTypes := []string{"text"}
+	if site.ElementAnnotations {
+		anchorTypes = append(anchorTypes, "element")
+	}
+	tags := site.PresetTags
+	if tags == nil {
+		tags = []string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"siteKey":        site.Key,
 		"displayName":    site.DisplayName,
@@ -71,11 +83,9 @@ func (s *Server) handleSiteConfig(w http.ResponseWriter, r *http.Request) {
 		"moderationMode": site.ModerationMode,
 		"providers":      providers,
 		"capabilities": map[string]any{
-			"anchorTypes": []string{"text", "element"},
-			"kinds": []domain.AnnotationKind{
-				domain.KindNote, domain.KindQuestion, domain.KindSuggestion,
-				domain.KindCorrection, domain.KindPraise,
-			},
+			"anchorTypes": anchorTypes,
+			"kinds":       kinds,
+			"tags":        tags,
 			"attachments": false,
 		},
 	})

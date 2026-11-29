@@ -8,6 +8,7 @@ import { Drawer } from './drawer'
 import { FocusTrap } from './focus-trap'
 import { Host } from './host'
 import { ElementOverlay } from './overlay'
+import { ElementFocusRing } from './element-focus'
 import { Toast, type ToastKind } from './toast'
 import { Toolbar } from './toolbar'
 
@@ -71,6 +72,7 @@ export class AnnotationUI {
   private readonly drawerTrap: FocusTrap
   private readonly composerTrap: FocusTrap
   private readonly overlay: ElementOverlay
+  private readonly elementFocus: ElementFocusRing
   private elementTargets = new Map<number, HTMLElement>()
   private elementList: Annotation[] = []
   private state: SDKState | null = null
@@ -102,6 +104,7 @@ export class AnnotationUI {
 
     this.toolbar = new Toolbar(this.host.root)
     this.overlay = new ElementOverlay(this.host.root, (id) => this.handlers.onFocus(id))
+    this.elementFocus = new ElementFocusRing(this.host.root)
     this.composer = new Composer(this.host.root, () =>
       this.handlers.onSubmit(this.composer.value(), this.composer.kind(), this.composer.tags()),
     )
@@ -204,6 +207,14 @@ export class AnnotationUI {
     this.overlay.clearActive()
   }
 
+  showElementFocus(el: HTMLElement): void {
+    this.elementFocus.show(el)
+  }
+
+  hideElementFocus(): void {
+    this.elementFocus.hide()
+  }
+
   openComposer(quote: string): void {
     this.suspendDrawerTrap()
     this.composer.open(quote, this.msg)
@@ -298,6 +309,7 @@ export class AnnotationUI {
     this.drawerTrap.release()
     this.composerTrap.release()
     this.overlay.destroy()
+    this.elementFocus.destroy()
     this.confirmDialog.destroy()
     this.toastView.destroy()
     this.toolbar.destroy()

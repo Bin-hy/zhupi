@@ -1,6 +1,7 @@
 import { AnnotationClient, ApiError } from './client'
 import { Emitter, isElementAnchor, type Anchor, type Annotation, type AnnotationKind, type EventMap, type Identity, type SiteConfig, type User } from './events'
 import {
+  annotatableElements,
   classifySelection,
   describeElement,
   describeSelection,
@@ -89,6 +90,9 @@ export class AnnotationInstance {
   private savedRange: Range | null = null
   private savedElement: HTMLElement | null = null
   private elementTargets = new Map<number, HTMLElement>()
+  private elementNavTargets: HTMLElement[] = []
+  private elementNavIndex = -1
+  private elementNavActive = false
   private lastMixedNotice = 0
   private selectedQuote = ''
   private cleanupHighlights: (() => void) | null = null
@@ -220,6 +224,7 @@ export class AnnotationInstance {
     this.ui.setComposerDraftKey(this.draftKey())
     this.savedRange = null
     this.savedElement = null
+    this.stopElementNav()
     this.elementTargets = new Map()
     this.ui.setElementTargets(this.elementTargets, [])
     this.selectedQuote = ''
@@ -304,6 +309,7 @@ export class AnnotationInstance {
       this.cleanupHighlights()
       this.cleanupHighlights = null
     }
+    this.stopElementNav()
     this.ui.destroy()
   }
 
@@ -505,6 +511,7 @@ export class AnnotationInstance {
 
   private onPointerUp = (event: Event): void => {
     if (this.destroyed) return
+    if (this.elementNavActive) this.stopElementNav()
     if (this.ui.contains(event.target as Node | null)) return
     window.setTimeout(() => this.captureSelection(), 10)
   }
@@ -623,13 +630,130 @@ export class AnnotationInstance {
   }
 
   private onKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape') return
+    if (this.destroyed || event.defaultPrevented) return
     if (this.ui.isModalOpen()) return
+    const target = event.target as HTMLElement | null
+    const typing =
+      !!target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+
+    if (this.elementNavActive) {
+      if (typing) return
+      switch (event.key) {
+        case 'Escape':
+          event.preventDefault()
+          this.stopElementNav()
+          return
+        case 'ArrowDown':
+        case 'ArrowRight':
+          event.preventDefault()
+          this.moveElementNav(1)
+          return
+        case 'ArrowUp':
+        case 'ArrowLeft':
+          event.preventDefault()
+          this.moveElementNav(-1)
+          return
+        case 'Enter':
+          event.preventDefault()
+          this.annotateElementTarget()
+          return
+        default:
+          return
+      }
+    }
+
+    if (
+      !typing &&
+      !this.state.drawerOpen &&
+      !this.state.accountOpen &&
+      event.key === 'e' &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      event.preventDefault()
+      this.startElementNav()
+      return
+    }
+
+    if (event.key !== 'Escape') return
+    if (typing) return
     if (this.relocateTargetId) {
       this.cancelRelocate()
       return
     }
     this.ui.hideToolbar()
+  }
+
+  private startElementNav(): void {
+    const msg = messages(this.state.locale)
+    if (!this.supportsElements()) {
+      this.ui.toast(msg.elementNavDisabled)
+      return
+    }
+    const targets = annotatableElements(this.selectRoot).filter(
+      (el) => el.getClientRects().length > 0,
+    )
+    if (targets.length === 0) {
+      this.ui.toast(msg.elementNavEmpty)
+      return
+    }
+    this.elementNavTargets = targets
+    this.elementNavIndex = 0
+    this.elementNavActive = true
+    this.activateElementNavTarget()
+  }
+
+  private moveElementNav(delta: number): void {
+    if (!this.elementNavActive || this.elementNavTargets.length === 0) return
+    const size = this.elementNavTargets.length
+    this.elementNavIndex = (this.elementNavIndex + delta + size) % size
+    this.activateElementNavTarget()
+  }
+
+  private activateElementNavTarget(): void {
+    const el = this.elementNavTargets[this.elementNavIndex]
+    if (!el) return
+    try {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    } catch {
+      el.scrollIntoView()
+    }
+    this.ui.showElementFocus(el)
+    const msg = messages(this.state.locale)
+    const label = elementLabel(el) || msg.elementBadge
+    this.ui.announce(
+      `${msg.elementNavLabel} ${this.elementNavIndex + 1}/${this.elementNavTargets.length} · ${label} · ${msg.elementNavHint}`,
+    )
+  }
+
+  private stopElementNav(): void {
+    this.elementNavActive = false
+    this.elementNavTargets = []
+    this.elementNavIndex = -1
+    this.ui.hideElementFocus()
+  }
+
+  private annotateElementTarget(): void {
+    const el = this.elementNavTargets[this.elementNavIndex]
+    if (!el) return
+    const msg = messages(this.state.locale)
+    if (!this.state.user) {
+      this.stopElementNav()
+      this.ui.openAccount()
+      this.ui.toast(msg.loginToAnnotate)
+      return
+    }
+    const label = elementLabel(el) || msg.elementBadge
+    this.savedRange = null
+    this.savedElement = el
+    this.selectedQuote = label.length > 80 ? `${label.slice(0, 80)}…` : label
+    this.stopElementNav()
+    this.ui.openComposer(this.selectedQuote)
   }
 
   private onAnnotate(): void {

@@ -1046,3 +1046,22 @@ textarea:focus-visible,
     transition: none;
   }
 }
+
+/* 键盘元素导航焦点框 */
+.annot-element-focus {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147482998;
+  border: 2px solid var(--annot-accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--annot-accent) 8%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--annot-accent) 18%, transparent);
+  pointer-events: none;
+}
+
+.annot-overlay-pin:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--annot-accent) 55%, transparent);
+}

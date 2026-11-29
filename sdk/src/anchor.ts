@@ -379,13 +379,27 @@ export async function describeSelection(range: Range, scope: HTMLElement): Promi
 function resolveCodeBlock(scope: HTMLElement, code: CodeContext): HTMLElement | null {
   const blocks = preBlocks(scope)
   if (blocks.length === 0) return null
-  if (code.blockHash) {
-    const matched = blocks.find(
-      (block) => hashText(normalizeNewlines(block.textContent || '')) === code.blockHash,
-    )
-    if (matched) return matched
-  }
   const index = code.blockIndex
+  if (code.blockHash) {
+    const matches: number[] = []
+    blocks.forEach((block, blockIndex) => {
+      if (hashText(normalizeNewlines(block.textContent || '')) === code.blockHash) {
+        matches.push(blockIndex)
+      }
+    })
+    if (matches.length > 0) {
+      // 相同内容的块哈希一致，只能靠记录的块下标消歧。
+      if (matches.includes(index)) return blocks[index]
+      if (Number.isInteger(index) && index >= 0) {
+        let best = matches[0]
+        for (const candidate of matches) {
+          if (Math.abs(candidate - index) < Math.abs(best - index)) best = candidate
+        }
+        return blocks[best]
+      }
+      return blocks[matches[0]]
+    }
+  }
   if (Number.isInteger(index) && index >= 0 && index < blocks.length) return blocks[index]
   return null
 }

@@ -233,6 +233,7 @@ export class Drawer {
     const canManage = !!user && (user.isSuperadmin || user.id === a.author.id)
     const kind = kindOf(a.kind)
     const code = isTextAnchor(a.anchor) ? a.anchor.code : undefined
+    const copyAction = `<button class="btn" data-action="copy-quote-text" data-id="${a.id}" type="button">${code ? msg.copyCode : msg.copyQuote}</button>`
     const badges = [
       `<span class="badge kind kind-${kind}">${kindLabel(kind, msg)}</span>`,
       isElementAnchor(a.anchor) ? `<span class="badge element">${msg.elementBadge}</span>` : '',
@@ -302,8 +303,7 @@ export class Drawer {
             : ''
         }
         ${state.orphans.has(a.id) && canManage ? `<button class="btn" data-action="relocate" data-id="${a.id}" type="button">${msg.relocate}</button>` : ''}
-        ${code ? `<button class="btn" data-action="copy-code" data-id="${a.id}" type="button">${msg.copyCode}</button>` : ''}
-        <button class="btn" data-action="copy-quote-text" data-id="${a.id}" type="button">${msg.copyQuote}</button>
+        ${copyAction}
         <button class="btn" data-action="copy-link" data-id="${a.id}" type="button">${msg.copyLink}</button>
         ${canManage ? `<button class="btn danger" data-action="delete" data-id="${a.id}" type="button">${msg.delete}</button>` : ''}
       </div>

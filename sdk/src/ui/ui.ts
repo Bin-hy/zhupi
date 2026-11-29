@@ -428,9 +428,6 @@ export class AnnotationUI {
       case 'copy-quote-text':
         this.handlers.onCopyQuoteText(id)
         break
-      case 'copy-code':
-        this.handlers.onCopyQuoteText(id)
-        break
       case 'prev-annotation':
         this.handlers.onPrev()
         break

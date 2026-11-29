@@ -144,7 +144,7 @@ Content-Type: application/json
 }
 ```
 
-元素锚点不带 `quote`，`quoteExact` 返回可读的 `selector.label`。服务端按 `css` / `fingerprint` / `src` / `alt` / `label` 多信号恢复元素，不依赖 DOM 中的绝对位置。
+元素锚点不带 `quote`，`quoteExact` 返回可读的 `selector.label`。SDK 按 `css` / `fingerprint` / `src` / `alt` / `label` 多信号打分恢复目标；服务端只校验并保存锚点，恢复不依赖 DOM 中的绝对位置。
 
 校验：
 

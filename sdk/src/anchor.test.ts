@@ -308,4 +308,27 @@ describe('anchor', () => {
     expect(marks[0].closest('p')).toBe(second)
     cleanup()
   })
+
+  it('restores a duplicate code block at the recorded index', async () => {
+    document.body.innerHTML = '<main><pre>const a = 1;</pre><pre>const a = 1;</pre></main>'
+    const root = document.querySelector('main') as HTMLElement
+    const blocks = Array.from(root.querySelectorAll('pre'))
+    const text = blocks[1].firstChild as Text
+
+    const range = document.createRange()
+    range.setStart(text, 0)
+    range.setEnd(text, 'const a = 1;'.length)
+
+    const anchor = textAnchor(await describeSelection(range, root))
+    expect(anchor.code?.blockIndex).toBe(1)
+
+    const orphans: number[] = []
+    const cleanup = await highlightAnnotations(root, [makeAnnotation(9, anchor)], (id) =>
+      orphans.push(id),
+    )
+    expect(orphans).toEqual([])
+    expect(blocks[1].querySelector('mark.annot-mark')?.textContent).toBe('const a = 1;')
+    expect(blocks[0].querySelector('mark.annot-mark')).toBeNull()
+    cleanup()
+  })
 })
